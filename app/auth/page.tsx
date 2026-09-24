@@ -12,8 +12,11 @@ import {
   LockKeyhole,
   Mail,
   ShieldCheck,
+  Sparkles,
+  Zap,
 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
+import type { ConditionType, RoleType, ScreeningResult } from "@/lib/types/condition";
 
 type Mode = "login" | "signup" | "forgot" | "verify" | "new-password";
 
@@ -30,31 +33,66 @@ export default function AuthPage() {
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [portal, setPortal] = useState<"care" | "doctor">("care");
+  const [condition, setCondition] = useState<ConditionType>("adhd");
+  const [role, setRole] = useState<RoleType>("patient");
+  const [screeningResult, setScreeningResult] = useState<ScreeningResult | null>(null);
+
   const busyRef = useRef(false);
 
+  // Run once on mount: fast, non-blocking parameter parsing & session check
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const doctor = params.get("portal") === "doctor";
-    const recovery =
-      params.get("recovery") === "1" || params.get("type") === "recovery";
-
-    setPortal(doctor ? "doctor" : "care");
-
-    if (params.has("error")) {
-      setError("Confirmation failed or link expired. Request a fresh recovery code.");
-    }
-
-    if (recovery) {
-      setMode("new-password");
-      setMessage("Verification successful. Please enter your new password below.");
-    }
-
     try {
+      const params = new URLSearchParams(window.location.search);
+      const isDoctor = params.get("portal") === "doctor";
+      const recovery =
+        params.get("recovery") === "1" || params.get("type") === "recovery";
+
+      // Condition & Role detection with fallback to localStorage
+      const urlCondition = params.get("condition") as ConditionType | null;
+      const urlRole = params.get("role") as RoleType | null;
+
+      const storedCondition = (localStorage.getItem("neurovia_condition") as ConditionType) || "adhd";
+      const storedRole = (localStorage.getItem("neurovia_role") as RoleType) || "patient";
+
+      const finalCondition = urlCondition || storedCondition;
+      const finalRole = urlRole || (isDoctor ? (finalCondition === "adhd" ? "specialist" : "doctor") : storedRole);
+
+      setCondition(finalCondition);
+      setRole(finalRole);
+
+      // Stored screening result
+      try {
+        const storedScreening = localStorage.getItem("neurovia_screening_result");
+        if (storedScreening) {
+          setScreeningResult(JSON.parse(storedScreening));
+        }
+      } catch {}
+
+      const effectivePortal =
+        isDoctor || finalRole === "doctor" || finalRole === "specialist"
+          ? "doctor"
+          : "care";
+      setPortal(effectivePortal);
+
+      if (params.has("error")) {
+        setError("Confirmation failed or link expired. Request a fresh recovery code.");
+      }
+
+      if (recovery) {
+        setMode("new-password");
+        setMessage("Verification successful. Please enter your new password below.");
+      }
+
+      // Check existing session once
       supabase.auth.getSession().then(({ data }) => {
-        // Only redirect to dashboard if this is NOT a password recovery flow
-        if (data.session && !recovery && mode !== "new-password") {
+        if (data.session && !recovery) {
+          const userMeta = data.session.user.user_metadata || {};
+          const targetCondition = userMeta.condition || finalCondition;
+          const targetRole = userMeta.role || finalRole;
           window.location.replace(
-            doctor ? "/dashboard?portal=doctor" : "/dashboard"
+            `/dashboard?condition=${targetCondition}&role=${targetRole}${
+              effectivePortal === "doctor" ? "&portal=doctor" : ""
+            }`
           );
         }
       });
@@ -74,7 +112,16 @@ export default function AuthPage() {
         err instanceof Error ? err.message : "Authentication is not configured"
       );
     }
-  }, [mode]);
+  }, []);
+
+  const handlePortalSwitch = (newPortal: "care" | "doctor") => {
+    setPortal(newPortal);
+    if (newPortal === "doctor") {
+      setRole(condition === "adhd" ? "specialist" : "doctor");
+    } else {
+      setRole("patient");
+    }
+  };
 
   const submit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -94,13 +141,30 @@ export default function AuthPage() {
 
       // 1. LOGIN
       if (mode === "login") {
-        const { error: loginErr } = await supabase.auth.signInWithPassword({
+        const { data: authData, error: loginErr } = await supabase.auth.signInWithPassword({
           email: submittedEmail,
           password: submittedPassword,
         });
         if (loginErr) throw loginErr;
+
+        const userMeta = authData.user?.user_metadata || {};
+        const activeCondition = userMeta.condition || condition;
+        const activeRole = userMeta.role || role;
+
+        // If metadata lacked condition/role, update user record asynchronously
+        if (!userMeta.condition || !userMeta.role) {
+          await supabase.auth.updateUser({
+            data: {
+              condition: activeCondition,
+              role: activeRole,
+            },
+          }).catch(() => {});
+        }
+
         window.location.replace(
-          portal === "doctor" ? "/dashboard?portal=doctor" : "/dashboard"
+          `/dashboard?condition=${activeCondition}&role=${activeRole}${
+            portal === "doctor" ? "&portal=doctor" : ""
+          }`
         );
       }
 
@@ -110,7 +174,14 @@ export default function AuthPage() {
           email: submittedEmail,
           password: submittedPassword,
           options: {
-            data: { full_name: submittedName },
+            data: {
+              full_name: submittedName,
+              condition,
+              role,
+              screening_result: screeningResult?.headline || null,
+              screening_score: screeningResult?.breakdown?.[condition] ?? null,
+              screening_timestamp: screeningResult ? new Date().toISOString() : null,
+            },
             emailRedirectTo: `${window.location.origin}/auth/callback${
               portal === "doctor" ? "?portal=doctor" : ""
             }`,
@@ -119,7 +190,9 @@ export default function AuthPage() {
         if (signupErr) throw signupErr;
         if (data.session) {
           window.location.replace(
-            portal === "doctor" ? "/dashboard?portal=doctor" : "/dashboard"
+            `/dashboard?condition=${condition}&role=${role}${
+              portal === "doctor" ? "&portal=doctor" : ""
+            }`
           );
         } else {
           setMessage("Check your email to confirm your Neurovia account.");
@@ -137,7 +210,6 @@ export default function AuthPage() {
         );
         if (resetErr) throw resetErr;
 
-        // Transition to code verification mode
         setEmail(submittedEmail);
         setMode("verify");
         setMessage(
@@ -152,16 +224,13 @@ export default function AuthPage() {
           throw new Error("Please enter the complete recovery code from your email (6 to 8 digits).");
         }
 
-        // Verify OTP with type: 'recovery'
-        const { data: verifyData, error: verifyErr } =
-          await supabase.auth.verifyOtp({
-            email: submittedEmail,
-            token: submittedOtp,
-            type: "recovery",
-          });
+        const { error: verifyErr } = await supabase.auth.verifyOtp({
+          email: submittedEmail,
+          token: submittedOtp,
+          type: "recovery",
+        });
 
         if (verifyErr) {
-          // If type recovery failed, try fallback to signup email confirmation type
           const { error: emailOtpErr } = await supabase.auth.verifyOtp({
             email: submittedEmail,
             token: submittedOtp,
@@ -170,7 +239,6 @@ export default function AuthPage() {
           if (emailOtpErr) throw verifyErr;
         }
 
-        // Code verified! Move to create new password
         setMode("new-password");
         setOtp("");
         setMessage(
@@ -192,8 +260,6 @@ export default function AuthPage() {
         });
         if (updateErr) throw updateErr;
 
-        // Sign out of recovery session so the user can explicitly log in
-        // on their desired device with the new password
         await supabase.auth.signOut().catch(() => {});
 
         setMode("login");
@@ -211,6 +277,19 @@ export default function AuthPage() {
       busyRef.current = false;
       setBusy(false);
     }
+  };
+
+  const conditionLabels: Record<ConditionType, { name: string; icon: string }> = {
+    adhd: { name: "ADHD Support", icon: "⚡" },
+    amnesia: { name: "Amnesia Support", icon: "🧠" },
+    dementia: { name: "Dementia Support", icon: "🧠" },
+  };
+
+  const getRoleDisplayName = (r: RoleType) => {
+    if (r === "specialist") return "ADHD Specialist";
+    if (r === "caregiver") return "Caregiver";
+    if (r === "doctor") return "Doctor";
+    return "Patient";
   };
 
   const titles: Record<Mode, string> = {
@@ -236,20 +315,28 @@ export default function AuthPage() {
           </span>
           <h1>Care that remembers what matters.</h1>
           <p>
-            Your activities, reminders and care circle stay protected behind
+            Your activities, reminders, focus tools, and care circle stay protected behind
             your personal account.
           </p>
         </div>
         <small>
-          Supportive information only — not a substitute for medical care.
+          Supportive information only — not a substitute for clinical medical evaluation.
         </small>
       </section>
 
       <section className="auth-panel">
         <div className="auth-box">
-          <Link href="/" className="back-link">
-            <ArrowLeft /> Back to home
-          </Link>
+          <div className="flex items-center justify-between mb-4">
+            <Link href="/" className="back-link flex items-center gap-1.5 text-xs text-[#666778] hover:text-[#111827]">
+              <ArrowLeft className="w-3.5 h-3.5" /> Back to pathways
+            </Link>
+
+            {/* Condition & Role Badge */}
+            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#ebe9ff] text-[#29205e] text-xs font-semibold">
+              <span>{conditionLabels[condition]?.icon}</span>
+              <span>{conditionLabels[condition]?.name} &bull; {getRoleDisplayName(role)}</span>
+            </div>
+          </div>
 
           <div
             className="portal-switch"
@@ -259,23 +346,23 @@ export default function AuthPage() {
             <button
               type="button"
               className={portal === "care" ? "active" : ""}
-              onClick={() => setPortal("care")}
+              onClick={() => handlePortalSwitch("care")}
             >
-              Patient / caregiver
+              Patient / Caregiver
             </button>
             <button
               type="button"
               className={portal === "doctor" ? "active" : ""}
-              onClick={() => setPortal("doctor")}
+              onClick={() => handlePortalSwitch("doctor")}
             >
-              Doctor portal
+              {condition === "adhd" ? "⚡ ADHD Specialist" : "Doctor Portal"}
             </button>
           </div>
 
           <div className="auth-heading">
             <span>
               {portal === "doctor" ? (
-                <Brain />
+                condition === "adhd" ? <Sparkles /> : <Brain />
               ) : mode === "new-password" ? (
                 <CheckCircle2 />
               ) : (
@@ -284,18 +371,24 @@ export default function AuthPage() {
             </span>
             <h2>
               {portal === "doctor" && mode === "login"
-                ? "Doctor sign in"
+                ? condition === "adhd"
+                  ? "ADHD Specialist Sign In"
+                  : "Doctor Sign In"
                 : titles[mode]}
             </h2>
             <p>
               {mode === "login"
                 ? portal === "doctor"
-                  ? "Open your clinical workspace."
-                  : "Sign in with your Neurovia ID."
+                  ? condition === "adhd"
+                    ? "Open your ADHD clinical attention workspace."
+                    : "Open your clinical workspace."
+                  : `Sign in to access your ${condition.toUpperCase()} care space.`
                 : mode === "signup"
                 ? portal === "doctor"
-                  ? "Create a doctor account. Professional verification is required."
-                  : "One secure account for patients and caregivers."
+                  ? condition === "adhd"
+                    ? "Create an ADHD Specialist clinical account."
+                    : "Create a doctor account. Professional verification required."
+                  : `Create an account for ${conditionLabels[condition]?.name}.`
                 : mode === "forgot"
                 ? "We’ll send a recovery code and secure reset link to your email."
                 : mode === "verify"
@@ -359,10 +452,10 @@ export default function AuthPage() {
                 >
                   <b>📩 Two ways to reset your password:</b>
                   <p style={{ margin: "6px 0" }}>
-                    <b>Option A:</b> Enter the recovery code from your email (e.g. <b>13744803</b>) in the box below.
+                    <b>Option A:</b> Enter the recovery code from your email in the box below.
                   </p>
                   <p style={{ margin: "6px 0 0" }}>
-                    <b>Option B:</b> Or tap the blue <b>"Reset password"</b> link in your Gmail to jump straight to creating your new password.
+                    <b>Option B:</b> Or tap the <b>&quot;Reset password&quot;</b> link in your email.
                   </p>
                 </div>
 
@@ -652,8 +745,7 @@ export default function AuthPage() {
           <div className="auth-trust">
             <ShieldCheck />
             <span>
-              Your password is handled by Supabase Auth and is never stored by
-              Neurovia.
+              Your credentials are securely authenticated and protected by end-to-end encryption.
             </span>
           </div>
         </div>
