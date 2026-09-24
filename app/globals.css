@@ -2,6 +2,9 @@
 @import "tw-animate-css";
 @import "../vendor/shadcn-tailwind-4.13.0.css";
 @import "leaflet/dist/leaflet.css";
+@source "../components/**/*.{ts,tsx}";
+@source "../app/**/*.{ts,tsx}";
+@source "../lib/**/*.{ts,tsx}";
 @source inline("no-scrollbar scroll-fade shimmer [scrollbar-gutter:stable]");
 :root {
   --ink: #111827;
@@ -5523,3 +5526,34 @@ html[data-mobile-device="true"] [data-slot="dialog-content"] {
 .sos-close-btn:hover {
   background: #f1f5f9;
 }
+
+.btn-continue-pathway {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 8px !important;
+  border: 0 !important;
+  border-radius: 14px !important;
+  background-color: #5c52e8 !important;
+  color: #ffffff !important;
+  font-weight: 700 !important;
+  font-size: 0.875rem !important;
+  padding: 14px 24px !important;
+  box-shadow: 0 4px 14px rgba(92, 82, 232, 0.35) !important;
+  cursor: pointer !important;
+  transition: all 0.2s ease !important;
+}
+
+.btn-continue-pathway:hover {
+  background-color: #4338ca !important;
+  transform: translateY(-1px) !important;
+  box-shadow: 0 6px 20px rgba(92, 82, 232, 0.45) !important;
+}
+
+.btn-continue-pathway span,
+.btn-continue-pathway svg {
+  color: #ffffff !important;
+  stroke: #ffffff !important;
+  fill: none !important;
+}
+

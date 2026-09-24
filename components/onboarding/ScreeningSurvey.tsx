@@ -144,17 +144,23 @@ export function ScreeningSurvey({ onComplete, onCancel }: ScreeningSurveyProps) 
             <button
               type="button"
               onClick={onCancel}
-              className="w-full sm:w-auto px-5 py-3 rounded-xl border border-[#ded9d0] font-semibold text-sm text-[#111827] hover:bg-[#f8f6f0] transition-colors"
+              className="w-full sm:w-auto px-5 py-3.5 rounded-xl border border-[#ded9d0] font-semibold text-sm text-[#111827] hover:bg-[#f8f6f0] transition-colors"
             >
               Choose a different condition
             </button>
             <button
               type="button"
               onClick={() => onComplete(result.condition, result)}
-              className="w-full sm:w-auto px-6 py-3.5 rounded-xl bg-[#111827] hover:bg-[#5c52e8] text-white font-bold text-sm transition-all duration-200 shadow-md flex items-center justify-center gap-2"
+              className="btn-continue-pathway w-full sm:w-auto px-6 py-3.5 rounded-xl font-bold text-sm shadow-md flex items-center justify-center gap-2 cursor-pointer transition-all"
+              style={{
+                backgroundColor: "#5c52e8",
+                color: "#ffffff",
+              }}
             >
-              <span>Continue with {result.condition.toUpperCase()} Pathway</span>
-              <ArrowRight className="w-4 h-4" />
+              <span style={{ color: "#ffffff", fontWeight: 700 }}>
+                Continue with {result.condition.toUpperCase()} Pathway
+              </span>
+              <ArrowRight className="w-4 h-4" style={{ color: "#ffffff", stroke: "#ffffff" }} />
             </button>
           </div>
         </div>
