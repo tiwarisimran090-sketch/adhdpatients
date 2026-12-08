@@ -94,3 +94,11 @@ For compatibility, columns such as `email` and `patient_email` now contain **Aut
 - [AI/ML documentation](docs/AI_ML_DOCUMENTATION.md)
 
 `worker/`, `build/`, `.openai/`, `vite.config.ts`, `drizzle/`, and `db/schema.ts` are historical Sites references, excluded from the active runtime. Do not use them to provision this database.
+
+## Authors & Contributors
+
+Co-created and maintained by:
+- **Simran Tiwary** ([@tiwarisimran090-sketch](https://github.com/tiwarisimran090-sketch))
+- **Amber Kumar Tiwary** ([@ambertiwary27](https://github.com/ambertiwary27))
+
+Licensed under the [MIT License](LICENSE).

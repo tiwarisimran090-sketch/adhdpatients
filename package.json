@@ -2,6 +2,21 @@
   "name": "neurovia",
   "version": "0.1.0",
   "private": true,
+  "license": "MIT",
+  "contributors": [
+    {
+      "name": "Simran Tiwary",
+      "url": "https://github.com/tiwarisimran090-sketch"
+    },
+    {
+      "name": "Amber Kumar Tiwary",
+      "url": "https://github.com/ambertiwary27"
+    }
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/tiwarisimran090-sketch/adhdpatients.git"
+  },
   "engines": {
     "node": ">=22.13.0"
   },
