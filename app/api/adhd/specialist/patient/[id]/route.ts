@@ -8,11 +8,11 @@ const SPECIALIST_DISCLAIMER =
 
 export async function GET(
   request: Request,
-  context: { params: Promise<{ id: string }> | { id: string } }
+  context: { params: Promise<{ id: string }> }
 ) {
   try {
     const auth = await resolveAdhdAuth(request);
-    const resolvedParams = await Promise.resolve(context.params);
+    const resolvedParams = await context.params;
     const patientId = resolvedParams.id;
 
     if (!auth.isSpecialist) {
@@ -118,11 +118,11 @@ export async function GET(
 
 export async function POST(
   request: Request,
-  context: { params: Promise<{ id: string }> | { id: string } }
+  context: { params: Promise<{ id: string }> }
 ) {
   try {
     const auth = await resolveAdhdAuth(request);
-    const resolvedParams = await Promise.resolve(context.params);
+    const resolvedParams = await context.params;
     const patientId = resolvedParams.id;
 
     if (!auth.isSpecialist) {

@@ -1,14 +1,15 @@
 "use client";
 
-import React, { useState, useEffect, useRef } from "react";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "../ui/dialog";
-import { Progress } from "../ui/progress";
-import { Sparkles, Check, ArrowRight, Trophy } from "lucide-react";
+import React, { useState, useEffect, useRef, useCallback } from "react";
+import { Dialog, DialogContent } from "../ui/dialog";
+import { Check, ArrowRight, Clock } from "lucide-react";
+import { GameHeader } from "./common/GameHeader";
+import { GameCompletionModal, MetricItem } from "./common/GameCompletionModal";
 
 type Props = {
   level: number;
   close: () => void;
-  save: (score: number, duration: number, raw?: Record<string, unknown>) => Promise<void>;
+  save: (score: number, duration: number, raw?: Record<string, unknown>, shouldClose?: boolean) => Promise<void>;
   language: string;
   t: Record<string, string>;
 };
@@ -23,18 +24,16 @@ const COLOR_PALETTE = [
 ];
 
 export function ColorRecallGame({ level: initialLevel, close, save, language, t }: Props) {
-  // Support real session level progression
-  const [currentLevel, setCurrentLevel] = useState(Math.max(1, initialLevel || 1));
-  const [levelTransitionMessage, setLevelTransitionMessage] = useState<string | null>(null);
+  const [currentLevel, setCurrentLevel] = useState(Math.max(1, Math.min(5, initialLevel || 1)));
+  const TOTAL_ROUNDS = 5;
 
-  // Logical difficulty scaling by level
-  const gridSize = currentLevel >= 8 ? 9 : 4; // 2x2 for L1-7, 3x3 for L8+
-  const colorCount = currentLevel <= 3 ? 3 : currentLevel <= 7 ? 4 : 6;
+  const gridSize = currentLevel >= 4 ? 9 : 4; // 2x2 for L1-3, 3x3 for L4-5
+  const colorCount = currentLevel <= 2 ? 3 : currentLevel === 3 ? 4 : 5;
   const availableColors = COLOR_PALETTE.slice(0, colorCount);
-  const displaySeconds = currentLevel <= 3 ? 4 : currentLevel <= 7 ? 3 : 2;
+  const displaySeconds = currentLevel <= 2 ? 4 : currentLevel === 3 ? 3 : 3;
 
   const [round, setRound] = useState(0);
-  const [phase, setPhase] = useState<"memorize" | "recall" | "feedback" | "result">("memorize");
+  const [phase, setPhase] = useState<"memorize" | "recall" | "feedback" | "levelComplete" | "gameComplete">("memorize");
   const [targetGrid, setTargetGrid] = useState<string[]>([]);
   const [playerGrid, setPlayerGrid] = useState<string[]>([]);
   const [selectedColor, setSelectedColor] = useState<string>(availableColors[0].color);
@@ -42,27 +41,38 @@ export function ColorRecallGame({ level: initialLevel, close, save, language, t 
   const [totalErrors, setTotalErrors] = useState(0);
   const [startedAt, setStartedAt] = useState(Date.now());
   const [countdown, setCountdown] = useState(displaySeconds);
+  const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");
+  const [calculatedScore, setCalculatedScore] = useState(0);
+
   const timerRef = useRef<NodeJS.Timeout | null>(null);
 
-  const generateRound = () => {
-    const grid: string[] = [];
-    for (let i = 0; i < gridSize; i++) {
-      const randomColor = availableColors[Math.floor(Math.random() * availableColors.length)].color;
-      grid.push(randomColor);
-    }
-    setTargetGrid(grid);
-    setPlayerGrid(new Array(gridSize).fill(""));
-    setPhase("memorize");
-    setCountdown(displaySeconds);
-  };
+  const generateRound = useCallback(
+    (lvl: number) => {
+      const gSize = lvl >= 4 ? 9 : 4;
+      const cCount = lvl <= 2 ? 3 : lvl === 3 ? 4 : 5;
+      const colors = COLOR_PALETTE.slice(0, cCount);
+      const dSecs = lvl <= 2 ? 4 : 3;
 
-  // Generate a round when round or currentLevel changes
+      const grid: string[] = [];
+      for (let i = 0; i < gSize; i++) {
+        const randomColor = colors[Math.floor(Math.random() * colors.length)].color;
+        grid.push(randomColor);
+      }
+      setTargetGrid(grid);
+      setPlayerGrid(new Array(gSize).fill(""));
+      setSelectedColor(colors[0].color);
+      setPhase("memorize");
+      setCountdown(dSecs);
+    },
+    []
+  );
+
   useEffect(() => {
-    generateRound();
+    generateRound(currentLevel);
     return () => {
       if (timerRef.current) clearInterval(timerRef.current);
     };
-  }, [round, currentLevel]);
+  }, [round, currentLevel, generateRound]);
 
   // Memorize countdown
   useEffect(() => {
@@ -90,219 +100,212 @@ export function ColorRecallGame({ level: initialLevel, close, save, language, t 
     setPlayerGrid(next);
   };
 
+  const finishLevel = useCallback(
+    async (finalCorrectRounds: number, finalErrors: number) => {
+      const durationSeconds = Math.max(1, Math.round((Date.now() - startedAt) / 1000));
+      const score = Math.max(
+        30,
+        Math.min(100, Math.round((finalCorrectRounds / TOTAL_ROUNDS) * 80 + Math.max(0, 20 - finalErrors * 2)))
+      );
+      setCalculatedScore(score);
+      setSaveStatus("saving");
+
+      try {
+        await save(
+          score,
+          durationSeconds,
+          {
+            level: currentLevel,
+            accuracy: finalCorrectRounds / TOTAL_ROUNDS,
+            errors: finalErrors,
+            gridSize,
+          },
+          false // Keep modal open!
+        );
+        setSaveStatus("saved");
+      } catch (err) {
+        console.error("Failed to save Color Recall:", err);
+        setSaveStatus("error");
+      }
+
+      if (currentLevel >= 5) {
+        setPhase("gameComplete");
+      } else {
+        setPhase("levelComplete");
+      }
+    },
+    [startedAt, currentLevel, gridSize, save]
+  );
+
   const handleCheck = () => {
     let errors = 0;
     for (let i = 0; i < gridSize; i++) {
       if (playerGrid[i] !== targetGrid[i]) errors++;
     }
 
-    setTotalErrors((prev) => prev + errors);
-    if (errors === 0) setCorrectRounds((prev) => prev + 1);
+    const nextErrors = totalErrors + errors;
+    setTotalErrors(nextErrors);
+    const nextCorrect = correctRounds + (errors === 0 ? 1 : 0);
+    if (errors === 0) setCorrectRounds(nextCorrect);
 
     setPhase("feedback");
 
     setTimeout(() => {
-      if (round >= 4) {
-        setPhase("result");
+      if (round >= TOTAL_ROUNDS - 1) {
+        void finishLevel(nextCorrect, nextErrors);
       } else {
         setRound((r) => r + 1);
       }
-    }, 1500);
-  };
-
-  const handleContinueToNextLevel = async () => {
-    // Save current level accomplishment
-    await save(finalScore, durationSeconds, {
-      accuracy: correctRounds / 5,
-      errors: totalErrors,
-      attempts: 5,
-      gridSize,
-      completedLevel: currentLevel,
-    });
-
-    const nextLvl = currentLevel + 1;
-    setLevelTransitionMessage(`Level ${currentLevel} Complete! Moving to Level ${nextLvl} 🎉`);
-    setTimeout(() => {
-      setLevelTransitionMessage(null);
-      setCurrentLevel(nextLvl);
-      setRound(0);
-      setCorrectRounds(0);
-      setTotalErrors(0);
-      setStartedAt(Date.now());
-      setPhase("memorize");
     }, 1200);
   };
 
+  const resetToLevel = (lvl: number) => {
+    const clamped = Math.max(1, Math.min(5, lvl));
+    setCurrentLevel(clamped);
+    setRound(0);
+    setCorrectRounds(0);
+    setTotalErrors(0);
+    setSaveStatus("idle");
+    setStartedAt(Date.now());
+    generateRound(clamped);
+  };
+
+  const handleNextLevel = () => {
+    if (currentLevel < 5) {
+      resetToLevel(currentLevel + 1);
+    }
+  };
+
+  const handlePlayAgain = () => {
+    resetToLevel(currentLevel);
+  };
+
   const isFilled = playerGrid.every((c) => c !== "");
-  const durationSeconds = Math.max(1, Math.round((Date.now() - startedAt) / 1000));
-  const finalScore = Math.max(0, Math.min(100, Math.round((correctRounds / 5) * 80 + Math.max(0, 20 - totalErrors * 2))));
-  const hasPassed = finalScore >= 70;
+
+  const resultMetrics: MetricItem[] = [
+    { label: "Grids Recalled", value: `${correctRounds}/${TOTAL_ROUNDS}`, color: "success" },
+    { label: "Visual Working Memory", value: `${calculatedScore}%`, color: "accent" },
+    { label: "Mismatched Cells", value: totalErrors, color: totalErrors > 3 ? "warning" : "default" },
+  ];
 
   return (
     <Dialog open onOpenChange={(v) => !v && close()}>
-      <DialogContent className="game-dialog advanced-game max-w-lg">
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <span>🎨</span> Color Recall
-          </DialogTitle>
-          <DialogDescription>
-            {phase === "result"
-              ? `Level ${currentLevel} Summary`
-              : `Round ${round + 1} of 5 · Level ${currentLevel} (${gridSize === 9 ? "3×3" : "2×2"} Grid)`}
-          </DialogDescription>
-        </DialogHeader>
+      <DialogContent className="game-dialog advanced-game max-w-lg bg-[#fffdf9] border-2 border-[#ded9d0] rounded-3xl p-5 sm:p-7 shadow-2xl text-[#111827] max-h-[92vh] overflow-y-auto">
+        <GameHeader
+          title="Color Recall"
+          icon="🎨"
+          currentLevel={currentLevel}
+          maxLevel={5}
+          questionIndex={round}
+          totalQuestions={TOTAL_ROUNDS}
+          phase={phase}
+          onSelectLevel={resetToLevel}
+          onExit={close}
+          customSubtitle={`Visual Memory Grid · Level ${currentLevel} (${gridSize === 9 ? "3×3" : "2×2"} Grid)`}
+        />
 
-        {levelTransitionMessage && (
-          <div className="p-4 bg-emerald-500 text-white font-bold text-center rounded-2xl shadow-md animate-fade-in flex items-center justify-center gap-2">
-            <Sparkles className="w-5 h-5 animate-spin" />
-            <span>{levelTransitionMessage}</span>
-          </div>
-        )}
+        {phase !== "levelComplete" && phase !== "gameComplete" ? (
+          <div className="space-y-4 py-1 text-center animate-in fade-in duration-150">
+            {/* Countdown / Phase Header */}
+            <div className="text-xs font-semibold">
+              {phase === "memorize" && (
+                <span className="text-[#5c52e8] flex items-center justify-center gap-1.5 animate-pulse font-bold">
+                  <Clock className="w-4 h-4" /> Memorize the colors: {countdown}s remaining
+                </span>
+              )}
+              {phase === "recall" && (
+                <span className="text-[#0d6f65] font-bold">
+                  Select a color below, then tap each cell to paint it
+                </span>
+              )}
+              {phase === "feedback" && (
+                <span className="text-[#111827] font-bold">
+                  Checking your memory...
+                </span>
+              )}
+            </div>
 
-        {phase !== "result" ? (
-          <div className="space-y-4 py-2">
-            <Progress value={((round + (phase === "recall" ? 0.5 : 0)) / 5) * 100} />
+            {/* Grid Display */}
+            <div
+              className={`grid gap-2 p-3 bg-[#f8f6f0] border-2 border-[#ded9d0] rounded-3xl mx-auto shadow-inner transition-all ${
+                gridSize === 9 ? "grid-cols-3 w-56 h-56 sm:w-64 sm:h-64" : "grid-cols-2 w-44 h-44 sm:w-52 sm:h-52"
+              }`}
+            >
+              {(phase === "memorize" || phase === "feedback" ? targetGrid : playerGrid).map((c, i) => (
+                <button
+                  key={i}
+                  type="button"
+                  onClick={() => handleCellClick(i)}
+                  disabled={phase !== "recall"}
+                  style={{ backgroundColor: c || "#FFFFFF" }}
+                  className={`rounded-2xl border-2 transition-all shadow-xs ${
+                    phase === "recall"
+                      ? "border-[#ded9d0] hover:border-[#5c52e8] active:scale-95 cursor-pointer"
+                      : "border-transparent cursor-default"
+                  }`}
+                />
+              ))}
+            </div>
 
-            {phase === "memorize" && (
-              <div className="text-center space-y-3">
-                <p className="text-sm font-bold text-amber-900 bg-amber-100/80 rounded-xl py-2 px-4 inline-block shadow-xs">
-                  Remember the color pattern! ({countdown}s)
-                </p>
-                <div
-                  className="grid gap-3 mx-auto justify-center p-3 bg-slate-100/70 rounded-3xl border border-slate-200"
-                  style={{
-                    gridTemplateColumns: `repeat(${gridSize === 9 ? 3 : 2}, minmax(0, 76px))`,
-                  }}
-                >
-                  {targetGrid.map((col, idx) => (
-                    <div
-                      key={idx}
-                      className="w-18 h-18 sm:w-20 sm:h-20 rounded-2xl shadow-md border-2 border-white transition-all transform hover:scale-105"
-                      style={{ backgroundColor: col }}
+            {/* Palette Picker (Visible in recall) */}
+            {phase === "recall" && (
+              <div className="space-y-3">
+                <div className="flex items-center justify-center gap-2.5">
+                  {availableColors.map((cp) => (
+                    <button
+                      key={cp.color}
+                      type="button"
+                      onClick={() => setSelectedColor(cp.color)}
+                      style={{ backgroundColor: cp.color }}
+                      className={`w-9 h-9 sm:w-10 sm:h-10 rounded-2xl shadow-xs transition cursor-pointer ${
+                        selectedColor === cp.color
+                          ? "ring-4 ring-[#111827] scale-110"
+                          : "opacity-80 hover:opacity-100"
+                      }`}
+                      aria-label={`Select ${cp.name}`}
                     />
                   ))}
                 </div>
+
+                <button
+                  type="button"
+                  onClick={handleCheck}
+                  disabled={!isFilled}
+                  className="w-full py-3 rounded-2xl bg-[#5c52e8] hover:bg-[#483fd4] active:bg-[#3d33b8] disabled:opacity-40 text-white font-bold text-xs shadow-md transition flex items-center justify-center gap-1.5 active:scale-98"
+                >
+                  <Check className="w-4 h-4" /> Check Pattern
+                </button>
               </div>
             )}
 
-            {(phase === "recall" || phase === "feedback") && (
-              <div className="text-center space-y-4">
-                <p className="text-sm font-semibold text-slate-700">
-                  {phase === "feedback"
-                    ? "Checking your pattern..."
-                    : "Fill the grid with the colors you saw"}
-                </p>
-
-                {/* Grid */}
-                <div
-                  className="grid gap-3 mx-auto justify-center p-3 bg-slate-100/70 rounded-3xl border border-slate-200"
-                  style={{
-                    gridTemplateColumns: `repeat(${gridSize === 9 ? 3 : 2}, minmax(0, 76px))`,
-                  }}
-                >
-                  {playerGrid.map((col, idx) => {
-                    const isCorrect = col === targetGrid[idx];
-                    return (
-                      <button
-                        key={idx}
-                        type="button"
-                        onClick={() => handleCellClick(idx)}
-                        disabled={phase === "feedback"}
-                        className={`w-18 h-18 sm:w-20 sm:h-20 rounded-2xl border-3 transition-all flex items-center justify-center font-bold text-xl shadow-xs active:scale-95 ${
-                          !col ? "border-dashed border-slate-300 bg-white hover:bg-slate-50" : "border-white shadow-md"
-                        }`}
-                        style={{ backgroundColor: col || undefined }}
-                      >
-                        {phase === "feedback" && (
-                          <span className="text-white drop-shadow-md text-2xl font-black">
-                            {isCorrect ? "✓" : "✗"}
-                          </span>
-                        )}
-                      </button>
-                    );
-                  })}
-                </div>
-
-                {/* Palette */}
-                {phase === "recall" && (
-                  <div className="space-y-2 pt-2 border-t border-slate-100">
-                    <p className="text-xs text-slate-500 font-semibold">Select a color to paint:</p>
-                    <div className="flex gap-2.5 justify-center flex-wrap">
-                      {availableColors.map((c) => (
-                        <button
-                          key={c.name}
-                          type="button"
-                          onClick={() => setSelectedColor(c.color)}
-                          className={`w-11 h-11 rounded-full border-3 transition-transform ${
-                            selectedColor === c.color ? "scale-115 border-slate-900 shadow-md ring-2 ring-slate-400" : "border-white shadow-xs"
-                          }`}
-                          style={{ backgroundColor: c.color }}
-                          aria-label={c.label}
-                          title={c.label}
-                        />
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                {phase === "recall" && (
-                  <button
-                    type="button"
-                    onClick={handleCheck}
-                    disabled={!isFilled}
-                    className="w-full py-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white font-bold shadow-md disabled:opacity-50 transition-all flex items-center justify-center gap-2 active:scale-95"
-                  >
-                    <Check className="w-5 h-5" /> Check Colors
-                  </button>
-                )}
-              </div>
+            {/* Memorize early skip */}
+            {phase === "memorize" && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (timerRef.current) clearInterval(timerRef.current);
+                  setPhase("recall");
+                }}
+                className="py-2 px-5 rounded-xl border border-[#ded9d0] hover:bg-[#f8f6f0] text-xs font-bold text-[#666778] transition"
+              >
+                I'm ready now &rarr;
+              </button>
             )}
           </div>
         ) : (
-          <div className="text-center py-6 space-y-4">
-            <div className="w-16 h-16 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto text-3xl">
-              {hasPassed ? <Trophy className="w-9 h-9 text-amber-500" /> : "🎨"}
-            </div>
-            <h3 className="text-xl font-bold text-slate-800">
-              {hasPassed ? `Level ${currentLevel} Complete!` : "Level Practice Complete"}
-            </h3>
-            <div className="text-4xl font-extrabold text-emerald-600">{finalScore}/100</div>
-            <p className="text-sm text-slate-600 max-w-xs mx-auto">
-              {correctRounds} of 5 perfect patterns recalled · Visual working memory & color association
-            </p>
-
-            <div className="pt-2 flex flex-col gap-2.5">
-              {hasPassed && currentLevel < 50 && (
-                <button
-                  type="button"
-                  onClick={handleContinueToNextLevel}
-                  className="w-full py-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold shadow-md transition flex items-center justify-center gap-2 active:scale-95"
-                >
-                  Continue to Level {currentLevel + 1} <ArrowRight className="w-4 h-4" />
-                </button>
-              )}
-
-              <button
-                type="button"
-                onClick={() =>
-                  save(finalScore, durationSeconds, {
-                    accuracy: correctRounds / 5,
-                    errors: totalErrors,
-                    attempts: 5,
-                    gridSize,
-                    completedLevel: currentLevel,
-                  }).then(() => close())
-                }
-                className={`w-full py-3.5 rounded-xl font-bold transition active:scale-95 ${
-                  hasPassed
-                    ? "bg-slate-100 hover:bg-slate-200 text-slate-700"
-                    : "bg-emerald-600 hover:bg-emerald-700 text-white shadow-md"
-                }`}
-              >
-                Save & Finish
-              </button>
-            </div>
-          </div>
+          <GameCompletionModal
+            level={currentLevel}
+            maxLevel={5}
+            score={calculatedScore}
+            accuracy={calculatedScore}
+            performanceText="Color grid sequence complete! Visual working memory reinforced."
+            condition="dementia"
+            metrics={resultMetrics}
+            saveStatus={saveStatus}
+            onNextLevel={handleNextLevel}
+            onPlayAgain={handlePlayAgain}
+            onFinish={close}
+          />
         )}
       </DialogContent>
     </Dialog>

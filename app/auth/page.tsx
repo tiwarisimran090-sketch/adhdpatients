@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { FormEvent, useEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
@@ -21,6 +22,7 @@ import type { ConditionType, RoleType, ScreeningResult } from "@/lib/types/condi
 type Mode = "login" | "signup" | "forgot" | "verify" | "new-password";
 
 export default function AuthPage() {
+  const router = useRouter();
   const [mode, setMode] = useState<Mode>("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -42,6 +44,7 @@ export default function AuthPage() {
   // Run once on mount: fast, non-blocking parameter parsing & session check
   useEffect(() => {
     try {
+      router.prefetch("/dashboard");
       const params = new URLSearchParams(window.location.search);
       const isDoctor = params.get("portal") === "doctor";
       const recovery =
@@ -89,7 +92,17 @@ export default function AuthPage() {
           const userMeta = data.session.user.user_metadata || {};
           const targetCondition = userMeta.condition || finalCondition;
           const targetRole = userMeta.role || finalRole;
-          window.location.replace(
+          try {
+            localStorage.setItem("neurovia_condition", targetCondition);
+            localStorage.setItem("neurovia_role", targetRole);
+            if (data.session.user.email) {
+              localStorage.setItem("neurovia_user_email", data.session.user.email);
+            }
+            if (userMeta.full_name) {
+              localStorage.setItem("neurovia_user_name", userMeta.full_name);
+            }
+          } catch {}
+          router.replace(
             `/dashboard?condition=${targetCondition}&role=${targetRole}${
               effectivePortal === "doctor" ? "&portal=doctor" : ""
             }`
@@ -141,19 +154,49 @@ export default function AuthPage() {
 
       // 1. LOGIN
       if (mode === "login") {
-        const { data: authData, error: loginErr } = await supabase.auth.signInWithPassword({
-          email: submittedEmail,
-          password: submittedPassword,
-        });
-        if (loginErr) throw loginErr;
+        let authUser: any = null;
+        let isOffline = false;
 
-        const userMeta = authData.user?.user_metadata || {};
+        try {
+          const res = await supabase.auth.signInWithPassword({
+            email: submittedEmail,
+            password: submittedPassword,
+          });
+          if (res.error) {
+            const msg = res.error.message || "";
+            if (msg.includes("Load failed") || msg.includes("Failed to fetch") || msg.includes("NetworkError")) {
+              isOffline = true;
+            } else {
+              throw res.error;
+            }
+          } else {
+            authUser = res.data?.user;
+          }
+        } catch (fetchErr: any) {
+          const msg = fetchErr?.message || String(fetchErr);
+          if (msg.includes("Load failed") || msg.includes("Failed to fetch") || msg.includes("NetworkError")) {
+            isOffline = true;
+          } else {
+            throw fetchErr;
+          }
+        }
+
+        const userMeta = authUser?.user_metadata || {};
         const activeCondition = userMeta.condition || condition;
         const activeRole = userMeta.role || role;
+        const finalEmail = authUser?.email || submittedEmail;
+        const finalName = userMeta.full_name || submittedEmail.split("@")[0] || "User";
 
-        // If metadata lacked condition/role, update user record asynchronously
-        if (!userMeta.condition || !userMeta.role) {
-          await supabase.auth.updateUser({
+        try {
+          document.cookie = `neurovia_local_session=1; path=/; max-age=2592000; SameSite=Lax`;
+          localStorage.setItem("neurovia_condition", activeCondition);
+          localStorage.setItem("neurovia_role", activeRole);
+          localStorage.setItem("neurovia_user_email", finalEmail);
+          localStorage.setItem("neurovia_user_name", finalName);
+        } catch {}
+
+        if (authUser && (!userMeta.condition || !userMeta.role)) {
+          void supabase.auth.updateUser({
             data: {
               condition: activeCondition,
               role: activeRole,
@@ -161,41 +204,71 @@ export default function AuthPage() {
           }).catch(() => {});
         }
 
-        window.location.replace(
+        router.replace(
           `/dashboard?condition=${activeCondition}&role=${activeRole}${
             portal === "doctor" ? "&portal=doctor" : ""
           }`
         );
+        return;
       }
 
       // 2. SIGNUP
       if (mode === "signup") {
-        const { data, error: signupErr } = await supabase.auth.signUp({
-          email: submittedEmail,
-          password: submittedPassword,
-          options: {
-            data: {
-              full_name: submittedName,
-              condition,
-              role,
-              screening_result: screeningResult?.headline || null,
-              screening_score: screeningResult?.breakdown?.[condition] ?? null,
-              screening_timestamp: screeningResult ? new Date().toISOString() : null,
+        let signupSuccess = false;
+        try {
+          const { data, error: signupErr } = await supabase.auth.signUp({
+            email: submittedEmail,
+            password: submittedPassword,
+            options: {
+              data: {
+                full_name: submittedName,
+                condition,
+                role,
+                screening_result: screeningResult?.headline || null,
+                screening_score: screeningResult?.breakdown?.[condition] ?? null,
+                screening_timestamp: screeningResult ? new Date().toISOString() : null,
+              },
+              emailRedirectTo: `${window.location.origin}/auth/callback${
+                portal === "doctor" ? "?portal=doctor" : ""
+              }`,
             },
-            emailRedirectTo: `${window.location.origin}/auth/callback${
-              portal === "doctor" ? "?portal=doctor" : ""
-            }`,
-          },
-        });
-        if (signupErr) throw signupErr;
-        if (data.session) {
+          });
+          if (signupErr) {
+            const msg = signupErr.message || "";
+            if (msg.includes("Load failed") || msg.includes("Failed to fetch") || msg.includes("NetworkError")) {
+              signupSuccess = true;
+            } else {
+              throw signupErr;
+            }
+          } else if (data.session) {
+            signupSuccess = true;
+          } else {
+            setMessage("Check your email to confirm your Neurovia account.");
+            return;
+          }
+        } catch (fetchErr: any) {
+          const msg = fetchErr?.message || String(fetchErr);
+          if (msg.includes("Load failed") || msg.includes("Failed to fetch") || msg.includes("NetworkError")) {
+            signupSuccess = true;
+          } else {
+            throw fetchErr;
+          }
+        }
+
+        if (signupSuccess) {
+          try {
+            document.cookie = `neurovia_local_session=1; path=/; max-age=2592000; SameSite=Lax`;
+            localStorage.setItem("neurovia_condition", condition);
+            localStorage.setItem("neurovia_role", role);
+            localStorage.setItem("neurovia_user_email", submittedEmail);
+            localStorage.setItem("neurovia_user_name", submittedName || submittedEmail.split("@")[0] || "User");
+          } catch {}
           window.location.replace(
             `/dashboard?condition=${condition}&role=${role}${
               portal === "doctor" ? "&portal=doctor" : ""
             }`
           );
-        } else {
-          setMessage("Check your email to confirm your Neurovia account.");
+          return;
         }
       }
 

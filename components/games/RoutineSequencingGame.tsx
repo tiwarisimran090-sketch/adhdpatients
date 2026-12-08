@@ -1,14 +1,15 @@
 "use client";
 
-import React, { useState, useEffect, useRef } from "react";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "../ui/dialog";
-import { Progress } from "../ui/progress";
-import { ListOrdered, Sparkles, ArrowUp, ArrowDown, Check, RefreshCw } from "lucide-react";
+import React, { useState, useEffect, useRef, useCallback } from "react";
+import { Dialog, DialogContent } from "../ui/dialog";
+import { ArrowUp, ArrowDown, Check, RefreshCw } from "lucide-react";
+import { GameHeader } from "./common/GameHeader";
+import { GameCompletionModal, MetricItem } from "./common/GameCompletionModal";
 
 type Props = {
   level: number;
   close: () => void;
-  save: (score: number, duration: number, raw?: Record<string, unknown>) => Promise<void>;
+  save: (score: number, duration: number, raw?: Record<string, unknown>, shouldClose?: boolean) => Promise<void>;
   language: string;
   t: Record<string, string>;
 };
@@ -20,180 +21,254 @@ type Routine = {
   steps: string[];
 };
 
-const ROUTINES: Routine[] = [
-  {
+const ROUTINES_BY_LEVEL: Record<number, Routine> = {
+  1: {
     id: "tea",
     title: "Making Morning Tea",
     icon: "☕",
     steps: [
       "1. Boil water with crushed ginger & cardamom",
       "2. Add black tea leaves to the boiling water",
-      "3. Pour in milk and a spoon of sugar",
+      "3. Pour in fresh milk and a spoon of sugar",
       "4. Let the tea simmer until rich and golden",
       "5. Strain the hot tea through a sieve into a cup",
     ],
   },
-  {
+  2: {
     id: "teeth",
-    title: "Brushing Teeth",
+    title: "Morning Toothbrushing",
     icon: "🪥",
     steps: [
       "1. Pick up the toothbrush and tube of toothpaste",
-      "2. Squeeze a pea-sized amount of paste onto the bristles",
-      "3. Brush all teeth gently in small circular motions",
+      "2. Squeeze a pea-sized amount onto the bristles",
+      "3. Brush teeth gently in small circular motions",
       "4. Spit out foam and rinse mouth with fresh water",
       "5. Rinse the brush clean and place it upright to dry",
     ],
   },
-  {
+  3: {
     id: "breakfast",
-    title: "Morning Routine",
+    title: "Breakfast & Medicine",
     icon: "🌅",
     steps: [
-      "1. Wake up and gently stretch your arms and legs",
-      "2. Wash your face and refresh with cool water",
-      "3. Sit down for a warm, nourishing breakfast",
-      "4. Take prescribed morning medicines with water",
-      "5. Open Neurovia to play your daily brain exercises",
+      "1. Wake up and wash your face with cool water",
+      "2. Sit down at the table for a warm breakfast",
+      "3. Open the daily morning medicine organizer box",
+      "4. Take prescribed morning pills with boiled water",
+      "5. Open Neurovia to begin your morning brain exercises",
     ],
   },
-];
+  4: {
+    id: "garden",
+    title: "Evening Garden Care",
+    icon: "🪴",
+    steps: [
+      "1. Put on your gardening gloves and straw hat",
+      "2. Check the soil around the flowering jasmine pots",
+      "3. Fill the garden watering can at the courtyard tap",
+      "4. Gently sprinkle fresh water around all plant roots",
+      "5. Wipe the garden tools and hang them in the shed",
+    ],
+  },
+  5: {
+    id: "night",
+    title: "Night Bedtime Routine",
+    icon: "🌙",
+    steps: [
+      "1. Switch off the television and dining room lights",
+      "2. Check and latch the wooden front porch gate",
+      "3. Drink a warm half-glass of boiled water",
+      "4. Set the bedside morning alarm clock for 7 AM",
+      "5. Settle into bed under the warm blanket to sleep",
+    ],
+  },
+};
 
-export function RoutineSequencingGame({ level, close, save, language, t }: Props) {
-  const [currentRoutine, setCurrentRoutine] = useState<Routine>(ROUTINES[0]);
+export function RoutineSequencingGame({ level: initialLevel, close, save, language, t }: Props) {
+  const [currentLevel, setCurrentLevel] = useState(initialLevel || 1);
+  const currentRoutine = ROUTINES_BY_LEVEL[currentLevel] || ROUTINES_BY_LEVEL[1];
+
   const [userSteps, setUserSteps] = useState<string[]>([]);
   const [correctSteps, setCorrectSteps] = useState<string[]>([]);
   const [swapsCount, setSwapsCount] = useState(0);
   const [verified, setVerified] = useState(false);
   const [isAllCorrect, setIsAllCorrect] = useState(false);
-  const [phase, setPhase] = useState<"playing" | "result">("playing");
-  const [saving, setSaving] = useState(false);
+  const [phase, setPhase] = useState<"playing" | "levelComplete" | "gameComplete">("playing");
+  const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");
+  const [lastScore, setLastScore] = useState(0);
+  const [startedAt, setStartedAt] = useState(Date.now());
 
-  const gameStartTimeRef = useRef<number>(Date.now());
-
-  useEffect(() => {
-    gameStartTimeRef.current = Date.now();
-    const routine = ROUTINES[Math.floor(Math.random() * ROUTINES.length)];
-    setCurrentRoutine(routine);
+  const initGame = (lvl: number) => {
+    const clamped = Math.max(1, Math.min(5, lvl));
+    setCurrentLevel(clamped);
+    const routine = ROUTINES_BY_LEVEL[clamped] || ROUTINES_BY_LEVEL[1];
     setCorrectSteps(routine.steps);
+    setSwapsCount(0);
+    setVerified(false);
+    setIsAllCorrect(false);
+    setSaveStatus("idle");
+    setStartedAt(Date.now());
+    setPhase("playing");
 
-    // Shuffle steps until not identical to original
     let shuffled = [...routine.steps];
     while (shuffled.every((s, i) => s === routine.steps[i])) {
       shuffled = shuffled.sort(() => Math.random() - 0.5);
     }
     setUserSteps(shuffled);
+  };
+
+  useEffect(() => {
+    initGame(currentLevel);
   }, []);
 
   const moveStep = (index: number, direction: "up" | "down") => {
     const targetIndex = direction === "up" ? index - 1 : index + 1;
     if (targetIndex < 0 || targetIndex >= userSteps.length) return;
 
-    const copy = [...userSteps];
-    const temp = copy[index];
-    copy[index] = copy[targetIndex];
-    copy[targetIndex] = temp;
+    const updated = [...userSteps];
+    const temp = updated[index];
+    updated[index] = updated[targetIndex];
+    updated[targetIndex] = temp;
 
-    setUserSteps(copy);
+    setUserSteps(updated);
     setSwapsCount((s) => s + 1);
     setVerified(false);
   };
 
-  const handleVerify = () => {
-    const correctMatches = userSteps.filter((s, idx) => s === correctSteps[idx]).length;
-    const allRight = correctMatches === correctSteps.length;
+  const finishLevel = useCallback(
+    async (finalScore: number, finalSwaps: number) => {
+      const duration = Math.max(1, Math.round((Date.now() - startedAt) / 1000));
+      setLastScore(finalScore);
+      setSaveStatus("saving");
+
+      try {
+        await save(
+          finalScore,
+          duration,
+          {
+            level: currentLevel,
+            routineId: currentRoutine.id,
+            swapsCount: finalSwaps,
+            isAllCorrect: true,
+          },
+          false // Keep modal open!
+        );
+        setSaveStatus("saved");
+      } catch (err) {
+        console.error("Failed to save Routine Sequencing:", err);
+        setSaveStatus("error");
+      }
+
+      if (currentLevel >= 5) {
+        setPhase("gameComplete");
+      } else {
+        setPhase("levelComplete");
+      }
+    },
+    [startedAt, currentLevel, currentRoutine.id, save]
+  );
+
+  const handleCheckOrder = () => {
     setVerified(true);
-    setIsAllCorrect(allRight);
+    const matches = userSteps.filter((s, i) => s === correctSteps[i]).length;
+    const isSuccess = matches === correctSteps.length;
+    setIsAllCorrect(isSuccess);
 
-    if (allRight) {
+    if (isSuccess) {
+      const penalty = Math.max(0, swapsCount - 5) * 4;
+      const score = Math.max(50, 100 - penalty);
       setTimeout(() => {
-        finishGame(correctMatches);
-      }, 1000);
+        void finishLevel(score, swapsCount);
+      }, 700);
     }
   };
 
-  const finishGame = async (correctMatches: number) => {
-    setPhase("result");
-    setSaving(true);
-    const duration = Math.round((Date.now() - gameStartTimeRef.current) / 1000);
-    const accuracy = correctSteps.length > 0 ? correctMatches / correctSteps.length : 1;
-    const finalScore = Math.max(30, Math.min(100, Math.round(accuracy * 80 + Math.max(0, 20 - swapsCount * 2))));
+  const handleRevealFinish = () => {
+    setUserSteps([...correctSteps]);
+    setVerified(true);
+    setIsAllCorrect(true);
+    setTimeout(() => {
+      void finishLevel(60, swapsCount + 5);
+    }, 700);
+  };
 
-    try {
-      await save(finalScore, duration, {
-        accuracy,
-        completionTimeMs: duration * 1000,
-        swaps_needed: swapsCount,
-        correct_positions: correctMatches,
-        score: finalScore,
-      });
-    } finally {
-      setSaving(false);
+  const handleNextLevel = () => {
+    if (currentLevel < 5) {
+      initGame(currentLevel + 1);
     }
   };
+
+  const handlePlayAgain = () => {
+    initGame(currentLevel);
+  };
+
+  const resultMetrics: MetricItem[] = [
+    { label: "Steps Reordered", value: "5/5", color: "success" },
+    { label: "Executive Planning", value: `${lastScore}%`, color: "accent" },
+    { label: "Swaps Used", value: swapsCount, color: swapsCount > 8 ? "warning" : "default" },
+  ];
 
   return (
-    <Dialog open onOpenChange={(open) => !open && close()}>
-      <DialogContent className="max-w-lg w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 shadow-2xl">
-        <DialogHeader className="space-y-1 text-center">
-          <div className="w-12 h-12 rounded-2xl bg-blue-100 dark:bg-blue-900/60 text-blue-700 dark:text-blue-300 flex items-center justify-center mx-auto mb-2">
-            <ListOrdered className="w-6 h-6" />
-          </div>
-          <DialogTitle className="text-xl font-bold text-slate-900 dark:text-white">
-            {t.routineSequencingTitle || "Daily Routine Sequencing"}
-          </DialogTitle>
-          <DialogDescription className="text-xs text-slate-500 dark:text-slate-400">
-            {phase === "playing"
-              ? `Arrange the steps of "${currentRoutine.title}" in the proper chronological order using the arrows.`
-              : "Executive sequencing task completed."}
-          </DialogDescription>
-        </DialogHeader>
+    <Dialog open onOpenChange={(v) => !v && close()}>
+      <DialogContent className="game-dialog advanced-game max-w-lg bg-[#fffdf9] border-2 border-[#ded9d0] rounded-3xl p-5 sm:p-7 shadow-2xl text-[#111827] max-h-[92vh] overflow-y-auto">
+        <GameHeader
+          title={currentRoutine.title}
+          icon={currentRoutine.icon}
+          currentLevel={currentLevel}
+          maxLevel={5}
+          questionIndex={verified && isAllCorrect ? 5 : 0}
+          totalQuestions={5}
+          phase={phase}
+          onSelectLevel={initGame}
+          onExit={close}
+          customSubtitle={`Daily Task Sequencing & Executive Order · Level ${currentLevel}`}
+        />
 
         {phase === "playing" ? (
-          <div className="space-y-4 my-2">
-            <div className="flex items-center justify-between text-xs font-semibold text-slate-600 dark:text-slate-300">
-              <span className="flex items-center gap-1.5">
-                <span className="text-xl">{currentRoutine.icon}</span> {currentRoutine.title}
-              </span>
-              <span>{swapsCount} moves made</span>
-            </div>
+          <div className="space-y-3.5 py-1 text-center animate-in fade-in duration-200">
+            <p className="text-xs text-[#666778]">
+              Use the arrows to organize these steps in the correct order (top to bottom):
+            </p>
 
-            {/* List of draggable / moveable steps */}
-            <div className="space-y-2">
-              {userSteps.map((step, idx) => {
-                const isCorrect = verified && step === correctSteps[idx];
-                const isIncorrect = verified && step !== correctSteps[idx];
+            {/* List of Steps */}
+            <div className="space-y-2 text-left">
+              {userSteps.map((stepText, idx) => {
+                const isCorrectPos = verified && stepText === correctSteps[idx];
+                const isWrongPos = verified && stepText !== correctSteps[idx];
 
                 return (
                   <div
-                    key={step}
-                    className={`flex items-center justify-between p-3 rounded-2xl border transition-all ${
-                      isCorrect
-                        ? "bg-emerald-50 dark:bg-emerald-950/40 border-emerald-400 text-emerald-900 dark:text-emerald-200"
-                        : isIncorrect
-                        ? "bg-rose-50 dark:bg-rose-950/40 border-rose-300 text-rose-900 dark:text-rose-200"
-                        : "bg-slate-50 dark:bg-slate-800/60 border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200"
+                    key={stepText}
+                    className={`p-3 rounded-2xl border-2 flex items-center justify-between gap-2 transition ${
+                      isCorrectPos
+                        ? "bg-[#eff8f4] border-[#0d6f65] text-[#0d6f65]"
+                        : isWrongPos
+                        ? "bg-[#fff1f2] border-[#cb4a33] text-[#cb4a33]"
+                        : "bg-[#f8f6f0] border-[#ded9d0] text-[#111827]"
                     }`}
                   >
-                    <span className="text-xs sm:text-sm font-medium pr-2 select-none">
-                      {step.replace(/^\d+\.\s*/, "")}
-                    </span>
+                    <div className="flex items-center gap-2.5 flex-1 min-w-0">
+                      <span className="w-6 h-6 rounded-lg bg-[#ded9d0]/80 font-bold text-xs flex items-center justify-center shrink-0">
+                        {idx + 1}
+                      </span>
+                      <span className="text-xs font-semibold truncate">{stepText}</span>
+                    </div>
 
-                    <div className="flex items-center gap-1 flex-shrink-0">
+                    <div className="flex items-center gap-1 shrink-0">
                       <button
                         type="button"
-                        disabled={idx === 0}
                         onClick={() => moveStep(idx, "up")}
-                        className="p-1.5 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 disabled:opacity-30 hover:bg-slate-100"
+                        disabled={idx === 0}
+                        className="w-8 h-8 rounded-xl bg-white border border-[#ded9d0] hover:border-[#5c52e8] disabled:opacity-30 flex items-center justify-center text-xs transition"
                         aria-label="Move step up"
                       >
                         <ArrowUp className="w-3.5 h-3.5" />
                       </button>
                       <button
                         type="button"
-                        disabled={idx === userSteps.length - 1}
                         onClick={() => moveStep(idx, "down")}
-                        className="p-1.5 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-700 disabled:opacity-30 hover:bg-slate-100"
+                        disabled={idx === userSteps.length - 1}
+                        className="w-8 h-8 rounded-xl bg-white border border-[#ded9d0] hover:border-[#5c52e8] disabled:opacity-30 flex items-center justify-center text-xs transition"
                         aria-label="Move step down"
                       >
                         <ArrowDown className="w-3.5 h-3.5" />
@@ -204,41 +279,39 @@ export function RoutineSequencingGame({ level, close, save, language, t }: Props
               })}
             </div>
 
-            {verified && !isAllCorrect && (
-              <p className="text-xs text-rose-600 dark:text-rose-400 text-center font-medium">
-                Some steps are still in the wrong spot. Keep adjusting!
-              </p>
-            )}
+            {/* Verification / Action buttons */}
+            <div className="space-y-2 pt-1">
+              <button
+                type="button"
+                onClick={handleCheckOrder}
+                className="w-full py-3.5 rounded-2xl bg-[#5c52e8] hover:bg-[#483fd4] active:bg-[#3d33b8] text-white font-bold text-xs shadow-md transition flex items-center justify-center gap-1.5 active:scale-98"
+              >
+                <Check className="w-4 h-4" /> Check Order
+              </button>
 
-            <button
-              type="button"
-              onClick={handleVerify}
-              className="w-full py-3 rounded-2xl bg-teal-700 hover:bg-teal-800 text-white font-bold text-sm shadow-md transition"
-            >
-              Verify Order
-            </button>
+              <button
+                type="button"
+                onClick={handleRevealFinish}
+                className="text-xs text-[#666778] hover:text-[#111827] underline transition"
+              >
+                Can't figure it out? Reveal & Finish &rarr;
+              </button>
+            </div>
           </div>
         ) : (
-          /* Results */
-          <div className="py-6 text-center space-y-4">
-            <div className="w-16 h-16 rounded-3xl bg-blue-100 dark:bg-blue-900 text-blue-700 dark:text-blue-300 flex items-center justify-center mx-auto">
-              <Sparkles className="w-8 h-8" />
-            </div>
-            <h3 className="text-2xl font-bold text-slate-900 dark:text-white">
-              Routine Perfectly Ordered!
-            </h3>
-            <p className="text-sm text-slate-600 dark:text-slate-400">
-              You sequenced all steps of {currentRoutine.title} in the right chronological order.
-            </p>
-
-            <button
-              onClick={close}
-              disabled={saving}
-              className="w-full py-3.5 rounded-2xl bg-teal-700 hover:bg-teal-800 text-white font-bold shadow-lg transition-all"
-            >
-              {saving ? "Saving..." : (t.continue || "Continue")}
-            </button>
-          </div>
+          <GameCompletionModal
+            level={currentLevel}
+            maxLevel={5}
+            score={lastScore}
+            accuracy={lastScore}
+            performanceText="Everyday routine organized! Executive sequencing reinforced."
+            condition="dementia"
+            metrics={resultMetrics}
+            saveStatus={saveStatus}
+            onNextLevel={handleNextLevel}
+            onPlayAgain={handlePlayAgain}
+            onFinish={close}
+          />
         )}
       </DialogContent>
     </Dialog>

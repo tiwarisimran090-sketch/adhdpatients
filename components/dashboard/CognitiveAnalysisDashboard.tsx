@@ -22,6 +22,7 @@ import type { CognitiveAnalysisOutput } from "../../lib/ml/cognitive-analysis";
 import type { ShapFactor } from "../../lib/ml/explainability";
 
 type Props = {
+  title?: string;
   analysis?: CognitiveAnalysisOutput | null;
   patientName?: string;
   gameSessions?: any[];
@@ -32,6 +33,7 @@ type Props = {
 };
 
 export function CognitiveAnalysisDashboard({
+  title,
   analysis,
   patientName = "Patient",
   gameSessions = [],
@@ -52,7 +54,7 @@ export function CognitiveAnalysisDashboard({
             <Info className="w-6 h-6" />
           </div>
           <h2 id="cog-analysis-title" className="text-lg font-bold text-slate-800">
-            Cognitive Progression Risk Analysis
+            {title || "Cognitive Progression Risk Analysis"}
           </h2>
           <p className="text-sm text-slate-600 max-w-md mx-auto">
             {analysis?.insufficiencyMessage ||
@@ -112,7 +114,7 @@ export function CognitiveAnalysisDashboard({
               <Sparkles className="w-4 h-4" /> Explainable AI Cognitive Monitoring
             </span>
             <h2 id="cog-analysis-title" className="text-2xl font-black tracking-tight text-slate-900">
-              Cognitive Progression Risk: {riskLevel}
+              {title ? `${title}: ${riskLevel}` : `Cognitive Progression Risk: ${riskLevel}`}
             </h2>
             <p className="text-xs text-slate-600">
               Assessed over {analysis.dataWindow} · {analysis.featureVector.total_game_sessions} game sessions · {analysis.featureVector.total_activity_logs} daily records

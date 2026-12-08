@@ -157,11 +157,11 @@ export function AdhdSpecialistDashboard({
   return (
     <div className="space-y-8 animate-in fade-in duration-300">
       {/* Header Banner */}
-      <div className="bg-gradient-to-r from-[#171e2e] via-[#212445] to-[#2b1f48] text-white p-6 sm:p-8 rounded-3xl shadow-lg border border-[#3e3b5e]">
+      <div className="bg-[radial-gradient(circle_at_90%_20%,rgba(112,99,246,0.54),transparent_33%),linear-gradient(135deg,#101728,#191930_75%)] border border-[#25233c] text-white p-6 sm:p-8 rounded-3xl shadow-lg">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-500/20 text-indigo-300 text-xs font-bold uppercase tracking-wider mb-2">
-              <Sparkles className="w-3.5 h-3.5 text-indigo-400" />
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#ebe9ff] text-[#5c52e8] text-xs font-bold uppercase tracking-wider mb-2">
+              <Sparkles className="w-3.5 h-3.5" />
               ADHD Specialist Workspace
             </div>
             <h1 className="text-2xl sm:text-4xl font-bold font-['Instrument_Serif',Georgia,serif]">
@@ -179,12 +179,12 @@ export function AdhdSpecialistDashboard({
                 onClick={onOpenAppointments}
                 className="px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white font-semibold text-xs sm:text-sm transition-colors border border-white/15 flex items-center gap-2"
               >
-                <Calendar className="w-4 h-4 text-indigo-300" />
+                <Calendar className="w-4 h-4 text-[#a594fd]" />
                 <span>Appointments</span>
               </button>
             )}
-            <div className="px-4 py-2.5 rounded-xl bg-indigo-600/30 border border-indigo-400/30 text-white text-xs sm:text-sm font-semibold flex items-center gap-2">
-              <Users className="w-4 h-4 text-indigo-300" />
+            <div className="px-4 py-2.5 rounded-xl bg-white/10 border border-white/15 text-[#ebe9ff] text-xs sm:text-sm font-semibold flex items-center gap-2">
+              <Users className="w-4 h-4 text-[#a594fd]" />
               <span>{patients.length} Active Patients</span>
             </div>
           </div>
@@ -195,13 +195,13 @@ export function AdhdSpecialistDashboard({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Left Column: Patient Roster */}
         <div className="lg:col-span-4 space-y-4">
-          <div className="bg-white border-2 border-[#ded9d0] rounded-3xl p-5 shadow-sm">
+          <div className="bg-[#fffdf9] border-2 border-[#ded9d0] rounded-3xl p-5 shadow-sm">
             <div className="flex items-center justify-between mb-4">
               <h2 className="font-bold text-lg text-[#111827] flex items-center gap-2 font-['Instrument_Serif',Georgia,serif]">
                 <Users className="w-5 h-5 text-[#5c52e8]" />
                 ADHD Patient Roster
               </h2>
-              <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-[#ebe9ff] text-[#29205e]">
+              <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-[#ebe9ff] text-[#5c52e8]">
                 {filteredPatients.length} linked
               </span>
             </div>
@@ -214,7 +214,7 @@ export function AdhdSpecialistDashboard({
                 placeholder="Search patient name…"
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
-                className="w-full pl-9 pr-3 py-2 rounded-xl bg-[#f8f6f0] border border-[#cbded8] text-sm text-[#111827] focus:outline-none focus:border-[#5c52e8]"
+                className="w-full pl-9 pr-3 py-2 rounded-xl bg-[#f8f6f0] border border-[#ded9d0] text-sm text-[#111827] focus:outline-none focus:border-[#5c52e8]"
               />
             </div>
 
@@ -241,7 +241,7 @@ export function AdhdSpecialistDashboard({
                     </div>
 
                     <div className="text-right">
-                      <div className="text-xs font-bold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded-md inline-block">
+                      <div className="text-xs font-bold text-[#5c52e8] bg-[#ebe9ff] px-2 py-0.5 rounded-md inline-block">
                         Screening: {p.screeningScore}%
                       </div>
                       <div className="text-[11px] text-[#666778] mt-1">
@@ -255,8 +255,8 @@ export function AdhdSpecialistDashboard({
           </div>
 
           {/* Quick Specialist Actions */}
-          <div className="bg-[#f8f6f0] border border-[#cbded8] rounded-3xl p-5 text-xs text-[#666778] space-y-2">
-            <div className="font-bold text-sm text-[#111827] flex items-center gap-1.5">
+          <div className="bg-[#fffdf9] border-2 border-[#ded9d0] rounded-3xl p-5 text-xs text-[#666778] space-y-2">
+            <div className="font-bold text-sm text-[#111827] flex items-center gap-1.5 font-['Instrument_Serif',Georgia,serif] text-base">
               <ShieldCheck className="w-4 h-4 text-[#5c52e8]" />
               Specialist Diagnostic Notes
             </div>
@@ -269,14 +269,14 @@ export function AdhdSpecialistDashboard({
         {/* Right Column: Detailed Clinical Attention Analytics for Selected Patient */}
         <div className="lg:col-span-8 space-y-6">
           {/* Patient Overview Card */}
-          <div className="bg-white border-2 border-[#ded9d0] rounded-3xl p-6 md:p-8 shadow-sm">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#f0ece3] pb-5">
+          <div className="bg-[#fffdf9] border-2 border-[#ded9d0] rounded-3xl p-6 md:p-8 shadow-sm">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#ded9d0] pb-5">
               <div>
                 <div className="flex items-center gap-2">
                   <h2 className="text-2xl font-bold text-[#111827] font-['Instrument_Serif',Georgia,serif]">
                     {activePatient.name}
                   </h2>
-                  <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-indigo-100 text-indigo-900">
+                  <span className="text-xs font-bold px-2.5 py-0.5 rounded-full bg-[#ebe9ff] text-[#5c52e8]">
                     {activePatient.subType} ADHD
                   </span>
                 </div>
@@ -286,30 +286,30 @@ export function AdhdSpecialistDashboard({
               </div>
 
               <div className="flex items-center gap-3">
-                <div className="text-center px-4 py-2 bg-[#f8f6f0] rounded-2xl border border-[#cbded8]">
+                <div className="text-center px-4 py-2 bg-[#f8f6f0] rounded-2xl border border-[#ded9d0]">
                   <div className="text-xs text-[#666778]">Daily Focus Avg</div>
                   <div className="text-lg font-bold text-[#111827] flex items-center justify-center gap-1">
                     <Clock className="w-4 h-4 text-[#5c52e8]" />
                     {activePatient.avgFocusMinutes}m
                   </div>
                 </div>
-                <div className="text-center px-4 py-2 bg-[#f8f6f0] rounded-2xl border border-[#cbded8]">
+                <div className="text-center px-4 py-2 bg-[#f8f6f0] rounded-2xl border border-[#ded9d0]">
                   <div className="text-xs text-[#666778]">Active Streak</div>
-                  <div className="text-lg font-bold text-amber-700 flex items-center justify-center gap-1">
-                    <Flame className="w-4 h-4 text-amber-500 fill-amber-500" />
+                  <div className="text-lg font-bold text-[#92400e] flex items-center justify-center gap-1">
+                    <Flame className="w-4 h-4 text-[#f59e0b] fill-[#f59e0b]" />
                     {activePatient.focusStreakDays}d
                   </div>
                 </div>
               </div>
             </div>
 
-            {/* AI Attention & Behavioral Observations (Requirement 9) */}
-            <div className="mt-6 p-4 rounded-2xl bg-indigo-50/70 border border-indigo-200">
-              <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-indigo-900 mb-2">
-                <Sparkles className="w-4 h-4 text-indigo-600" />
+            {/* AI Attention & Behavioral Observations */}
+            <div className="mt-6 p-4 rounded-2xl bg-[#eff8f4] border border-[#cbded8]">
+              <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#0d6f65] mb-2">
+                <Sparkles className="w-4 h-4 text-[#0d6f65]" />
                 AI-Generated Attention Observation
               </div>
-              <p className="text-xs md:text-sm text-indigo-950 leading-relaxed">
+              <p className="text-xs md:text-sm text-[#111827] leading-relaxed">
                 &ldquo;Patient maintains 42% higher focus duration during morning hours (09:00 - 11:30). Impulse resistance in the Reaction Time game improved by +12% this week. Cognitive fatigue typically onset after 45 continuous minutes without micro-breaks.&rdquo;
               </p>
             </div>
@@ -317,7 +317,7 @@ export function AdhdSpecialistDashboard({
             {/* Attention Trends Chart */}
             <div className="mt-6">
               <div className="flex items-center justify-between mb-3">
-                <h3 className="font-bold text-sm text-[#111827] flex items-center gap-2">
+                <h3 className="font-bold text-sm text-[#111827] flex items-center gap-2 font-['Instrument_Serif',Georgia,serif] text-lg">
                   <BarChart3 className="w-4 h-4 text-[#5c52e8]" />
                   Weekly Attention &amp; Focus Duration (Minutes / Day)
                 </h3>
@@ -326,12 +326,12 @@ export function AdhdSpecialistDashboard({
               <div className="h-48 w-full">
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={activePatient.recentSessions}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#eee" />
-                    <XAxis dataKey="date" stroke="#888" fontSize={11} />
-                    <YAxis stroke="#888" fontSize={11} unit="m" />
+                    <CartesianGrid strokeDasharray="3 3" stroke="#ded9d0" />
+                    <XAxis dataKey="date" stroke="#666778" fontSize={11} />
+                    <YAxis stroke="#666778" fontSize={11} unit="m" />
                     <Tooltip
                       formatter={(val: any) => [`${val} min focus`, "Duration"]}
-                      contentStyle={{ borderRadius: 12, border: "1px solid #ded9d0" }}
+                      contentStyle={{ borderRadius: 16, border: "2px solid #ded9d0", background: "#fffdf9", color: "#111827" }}
                     />
                     <Bar dataKey="focusMinutes" fill="#5c52e8" radius={[6, 6, 0, 0]} />
                   </BarChart>
@@ -339,19 +339,19 @@ export function AdhdSpecialistDashboard({
               </div>
             </div>
 
-            {/* Executive Function & Attention Games (Requirement 9) */}
-            <div className="mt-6 pt-6 border-t border-[#f0ece3]">
-              <h3 className="font-bold text-sm text-[#111827] flex items-center gap-2 mb-3">
+            {/* Executive Function & Attention Games */}
+            <div className="mt-6 pt-6 border-t border-[#ded9d0]">
+              <h3 className="font-bold text-sm text-[#111827] flex items-center gap-2 mb-3 font-['Instrument_Serif',Georgia,serif] text-lg">
                 <Gamepad2 className="w-4 h-4 text-[#5c52e8]" />
                 Attention &amp; Impulse Control Game Performance
               </h3>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 {activePatient.gameScores.map((g) => (
-                  <div key={g.game} className="p-3 bg-[#f8f6f0] rounded-2xl border border-[#cbded8]">
+                  <div key={g.game} className="p-3 bg-[#f8f6f0] rounded-2xl border border-[#ded9d0]">
                     <div className="text-xs text-[#666778] line-clamp-1">{g.game}</div>
-                    <div className="text-xl font-bold text-[#111827] mt-1 flex items-baseline justify-between">
+                    <div className="text-xl font-bold text-[#111827] mt-1 flex items-baseline justify-between font-['Instrument_Serif',Georgia,serif]">
                       <span>{g.score}/100</span>
-                      <span className="text-xs font-semibold text-emerald-700 bg-emerald-100 px-1.5 py-0.5 rounded">
+                      <span className="text-xs font-semibold text-[#0d6f65] bg-[#eff8f4] border border-[#cbded8] px-1.5 py-0.5 rounded">
                         {g.trend}
                       </span>
                     </div>
@@ -361,9 +361,9 @@ export function AdhdSpecialistDashboard({
             </div>
 
             {/* Clinical Recommendations & Action Plans */}
-            <div className="mt-6 pt-6 border-t border-[#f0ece3]">
+            <div className="mt-6 pt-6 border-t border-[#ded9d0]">
               <div className="flex items-center justify-between mb-3">
-                <h3 className="font-bold text-sm text-[#111827] flex items-center gap-2">
+                <h3 className="font-bold text-sm text-[#111827] flex items-center gap-2 font-['Instrument_Serif',Georgia,serif] text-lg">
                   <FileText className="w-4 h-4 text-[#5c52e8]" />
                   Active Clinical Recommendations
                 </h3>
@@ -376,11 +376,11 @@ export function AdhdSpecialistDashboard({
                   placeholder="Provide new clinical guidance or focus habit…"
                   value={newRecommendation}
                   onChange={(e) => setNewRecommendation(e.target.value)}
-                  className="flex-1 px-4 py-2.5 rounded-xl border border-[#cbded8] text-sm text-[#111827] bg-[#f8f6f0] focus:outline-none focus:border-[#5c52e8]"
+                  className="flex-1 px-4 py-2.5 rounded-xl border border-[#ded9d0] text-sm text-[#111827] bg-[#f8f6f0] focus:outline-none focus:border-[#5c52e8]"
                 />
                 <button
                   type="submit"
-                  className="px-4 py-2.5 rounded-xl bg-[#111827] hover:bg-[#5c52e8] text-white font-bold text-xs flex items-center gap-1.5 transition-colors shadow-sm"
+                  className="px-4 py-2.5 rounded-xl bg-[#111827] hover:bg-[#24233a] text-white font-bold text-xs flex items-center gap-1.5 transition-colors shadow-sm"
                 >
                   <Send className="w-3.5 h-3.5" />
                   <span>Send</span>
@@ -388,8 +388,8 @@ export function AdhdSpecialistDashboard({
               </form>
 
               {feedbackMsg && (
-                <div className="mb-3 text-xs text-emerald-800 bg-emerald-50 border border-emerald-200 p-2.5 rounded-xl flex items-center gap-2">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                <div className="mb-3 text-xs text-[#0d6f65] bg-[#eff8f4] border border-[#cbded8] p-2.5 rounded-xl flex items-center gap-2">
+                  <CheckCircle2 className="w-4 h-4 text-[#0d6f65]" />
                   <span>{feedbackMsg}</span>
                 </div>
               )}
@@ -398,7 +398,7 @@ export function AdhdSpecialistDashboard({
                 {activePatient.recommendations.map((rec, i) => (
                   <li
                     key={i}
-                    className="p-3 bg-white rounded-xl border border-[#ded9d0] text-xs md:text-sm text-[#24233a] flex items-start gap-2.5"
+                    className="p-3 bg-[#f8f6f0] rounded-2xl border border-[#ded9d0] text-xs md:text-sm text-[#111827] flex items-start gap-2.5"
                   >
                     <CheckCircle2 className="w-4 h-4 text-[#5c52e8] shrink-0 mt-0.5" />
                     <span>{rec}</span>

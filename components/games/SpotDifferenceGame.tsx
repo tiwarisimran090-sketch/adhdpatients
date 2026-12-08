@@ -1,14 +1,14 @@
 "use client";
 
-import React, { useState, useEffect, useRef } from "react";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "../ui/dialog";
-import { Progress } from "../ui/progress";
-import { Eye, Sparkles, Check, AlertCircle } from "lucide-react";
+import React, { useState, useEffect, useRef, useCallback } from "react";
+import { Dialog, DialogContent } from "../ui/dialog";
+import { GameHeader } from "./common/GameHeader";
+import { GameCompletionModal, MetricItem } from "./common/GameCompletionModal";
 
 type Props = {
   level: number;
   close: () => void;
-  save: (score: number, duration: number, raw?: Record<string, unknown>) => Promise<void>;
+  save: (score: number, duration: number, raw?: Record<string, unknown>, shouldClose?: boolean) => Promise<void>;
   language: string;
   t: Record<string, string>;
 };
@@ -17,70 +17,150 @@ type SceneItem = {
   id: number;
   symbol: string;
   name: string;
-  x: number; // percentage
-  y: number; // percentage
   isDifferent: boolean;
   diffSymbol?: string;
-  found?: boolean;
 };
 
-const BASE_ITEMS = [
-  { id: 1, symbol: "☀️", name: "Sun", diffSymbol: "🌤️" },
-  { id: 2, symbol: "🌸", name: "Flower", diffSymbol: "🌻" },
-  { id: 3, symbol: "🏠", name: "House", diffSymbol: "🏡" },
-  { id: 4, symbol: "🌳", name: "Tree", diffSymbol: "🌲" },
-  { id: 5, symbol: "🦋", name: "Butterfly", diffSymbol: "🐝" },
-  { id: 6, symbol: "🍎", name: "Apple", diffSymbol: "🍐" },
-  { id: 7, symbol: "🐦", name: "Bird", diffSymbol: "🦉" },
-  { id: 8, symbol: "⛵", name: "Boat", diffSymbol: "🚢" },
-];
+const THEMES_BY_LEVEL: Record<number, { themeName: string; diffCount: number; items: Array<{ id: number; symbol: string; name: string; diffSymbol: string }> }> = {
+  1: {
+    themeName: "Sunny Garden",
+    diffCount: 3,
+    items: [
+      { id: 1, symbol: "☀️", name: "Sun", diffSymbol: "🌤️" },
+      { id: 2, symbol: "🌸", name: "Flower", diffSymbol: "🌻" },
+      { id: 3, symbol: "🏠", name: "House", diffSymbol: "🏡" },
+      { id: 4, symbol: "🌳", name: "Tree", diffSymbol: "🌲" },
+      { id: 5, symbol: "🦋", name: "Butterfly", diffSymbol: "🐝" },
+      { id: 6, symbol: "🍎", name: "Apple", diffSymbol: "🍐" },
+    ],
+  },
+  2: {
+    themeName: "Morning Pantry",
+    diffCount: 3,
+    items: [
+      { id: 1, symbol: "🫖", name: "Teapot", diffSymbol: "☕" },
+      { id: 2, symbol: "🍞", name: "Bread", diffSymbol: "🥐" },
+      { id: 3, symbol: "🥛", name: "Milk", diffSymbol: "🧃" },
+      { id: 4, symbol: "🍯", name: "Honey", diffSymbol: "🍓" },
+      { id: 5, symbol: "🥣", name: "Bowl", diffSymbol: "🍽️" },
+      { id: 6, symbol: "🍊", name: "Orange", diffSymbol: "🍋" },
+    ],
+  },
+  3: {
+    themeName: "Courtyard Animals",
+    diffCount: 4,
+    items: [
+      { id: 1, symbol: "🐦", name: "Songbird", diffSymbol: "🦉" },
+      { id: 2, symbol: "🐈", name: "Cat", diffSymbol: "🐕" },
+      { id: 3, symbol: "🐿️", name: "Squirrel", diffSymbol: "🦔" },
+      { id: 4, symbol: "🪴", name: "Plant", diffSymbol: "🌾" },
+      { id: 5, symbol: "🧺", name: "Basket", diffSymbol: "📦" },
+      { id: 6, symbol: "🪑", name: "Chair", diffSymbol: "🛋️" },
+    ],
+  },
+  4: {
+    themeName: "Coastal Harbor",
+    diffCount: 4,
+    items: [
+      { id: 1, symbol: "⛵", name: "Sailboat", diffSymbol: "🚢" },
+      { id: 2, symbol: "🐟", name: "Fish", diffSymbol: "🐬" },
+      { id: 3, symbol: "⚓", name: "Anchor", diffSymbol: "🧭" },
+      { id: 4, symbol: "🏖️", name: "Umbrella", diffSymbol: "⛺" },
+      { id: 5, symbol: "🦀", name: "Crab", diffSymbol: "🦞" },
+      { id: 6, symbol: "🐚", name: "Seashell", diffSymbol: "🪸" },
+    ],
+  },
+  5: {
+    themeName: "Antique Library",
+    diffCount: 4,
+    items: [
+      { id: 1, symbol: "📖", name: "Book", diffSymbol: "📜" },
+      { id: 2, symbol: "⌛", name: "Hourglass", diffSymbol: "⏰" },
+      { id: 3, symbol: "🕯️", name: "Candle", diffSymbol: "🏮" },
+      { id: 4, symbol: "👓", name: "Spectacles", diffSymbol: "🔍" },
+      { id: 5, symbol: "✒️", name: "Quill", diffSymbol: "✏️" },
+      { id: 6, symbol: "🗝️", name: "Key", diffSymbol: "🔒" },
+    ],
+  },
+};
 
-export function SpotDifferenceGame({ level, close, save, language, t }: Props) {
+export function SpotDifferenceGame({ level: initialLevel, close, save, language, t }: Props) {
+  const [currentLevel, setCurrentLevel] = useState(initialLevel || 1);
+  const theme = THEMES_BY_LEVEL[currentLevel] || THEMES_BY_LEVEL[1];
+
   const [items, setItems] = useState<SceneItem[]>([]);
-  const [totalDiffs, setTotalDiffs] = useState(3);
   const [foundIds, setFoundIds] = useState<Set<number>>(new Set());
   const [misses, setMisses] = useState(0);
-  const [phase, setPhase] = useState<"playing" | "result">("playing");
-  const [saving, setSaving] = useState(false);
+  const [phase, setPhase] = useState<"playing" | "levelComplete" | "gameComplete">("playing");
+  const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");
+  const [lastScore, setLastScore] = useState(0);
+  const [startedAt, setStartedAt] = useState(Date.now());
 
-  const gameStartTimeRef = useRef<number>(Date.now());
+  const initGame = (lvl: number) => {
+    const clamped = Math.max(1, Math.min(5, lvl));
+    setCurrentLevel(clamped);
+    const lvlTheme = THEMES_BY_LEVEL[clamped] || THEMES_BY_LEVEL[1];
+    setFoundIds(new Set());
+    setMisses(0);
+    setSaveStatus("idle");
+    setStartedAt(Date.now());
+    setPhase("playing");
 
-  useEffect(() => {
-    gameStartTimeRef.current = Date.now();
-    const diffCount = level >= 15 ? 4 : 3;
-    setTotalDiffs(diffCount);
-
-    // Pick 6 random items
-    const selected = [...BASE_ITEMS].sort(() => Math.random() - 0.5).slice(0, 6);
-
-    // Positions on a 3x2 grid with jitter
-    const gridPositions = [
-      { x: 20, y: 25 },
-      { x: 50, y: 20 },
-      { x: 80, y: 25 },
-      { x: 20, y: 70 },
-      { x: 50, y: 75 },
-      { x: 80, y: 70 },
-    ];
-
-    // Pick which items have differences
+    const pool = lvlTheme.items;
     const diffIndices = new Set<number>();
-    while (diffIndices.size < diffCount) {
-      diffIndices.add(Math.floor(Math.random() * selected.length));
+    while (diffIndices.size < lvlTheme.diffCount) {
+      diffIndices.add(Math.floor(Math.random() * pool.length));
     }
 
-    const sceneItems: SceneItem[] = selected.map((base, idx) => ({
+    const sceneItems: SceneItem[] = pool.map((base, idx) => ({
       id: base.id,
       symbol: base.symbol,
       name: base.name,
-      x: gridPositions[idx].x,
-      y: gridPositions[idx].y,
       isDifferent: diffIndices.has(idx),
       diffSymbol: diffIndices.has(idx) ? base.diffSymbol : base.symbol,
     }));
 
     setItems(sceneItems);
-  }, [level]);
+  };
+
+  useEffect(() => {
+    initGame(currentLevel);
+  }, []);
+
+  const finishLevel = useCallback(
+    async (foundCount: number, errorCount: number) => {
+      const duration = Math.max(1, Math.round((Date.now() - startedAt) / 1000));
+      const accuracy = theme.diffCount > 0 ? foundCount / (foundCount + errorCount || 1) : 1;
+      const finalScore = Math.max(40, Math.min(100, Math.round(accuracy * 100)));
+      setLastScore(finalScore);
+      setSaveStatus("saving");
+
+      try {
+        await save(
+          finalScore,
+          duration,
+          {
+            level: currentLevel,
+            differencesFound: foundCount,
+            totalDifferences: theme.diffCount,
+            misses: errorCount,
+          },
+          false // Keep modal open!
+        );
+        setSaveStatus("saved");
+      } catch (err) {
+        console.error("Failed to save Spot The Difference:", err);
+        setSaveStatus("error");
+      }
+
+      if (currentLevel >= 5) {
+        setPhase("gameComplete");
+      } else {
+        setPhase("levelComplete");
+      }
+    },
+    [startedAt, currentLevel, theme.diffCount, save]
+  );
 
   const handleTapModifiedItem = (item: SceneItem) => {
     if (phase !== "playing") return;
@@ -91,10 +171,10 @@ export function SpotDifferenceGame({ level, close, save, language, t }: Props) {
         nextFound.add(item.id);
         setFoundIds(nextFound);
 
-        if (nextFound.size === totalDiffs) {
+        if (nextFound.size === theme.diffCount) {
           setTimeout(() => {
-            finishGame(nextFound.size, misses);
-          }, 600);
+            void finishLevel(nextFound.size, misses);
+          }, 500);
         }
       }
     } else {
@@ -102,137 +182,120 @@ export function SpotDifferenceGame({ level, close, save, language, t }: Props) {
     }
   };
 
-  const finishGame = async (foundCount: number, errorCount: number) => {
-    setPhase("result");
-    setSaving(true);
-    const duration = Math.round((Date.now() - gameStartTimeRef.current) / 1000);
-    const accuracy = totalDiffs > 0 ? foundCount / (foundCount + errorCount || 1) : 1;
-    const finalScore = Math.max(30, Math.min(100, Math.round(accuracy * 100)));
-
-    try {
-      await save(finalScore, duration, {
-        accuracy,
-        completionTimeMs: duration * 1000,
-        errors: errorCount,
-        differences_found: foundCount,
-        score: finalScore,
-      });
-    } finally {
-      setSaving(false);
+  const handleNextLevel = () => {
+    if (currentLevel < 5) {
+      initGame(currentLevel + 1);
     }
   };
 
+  const handlePlayAgain = () => {
+    initGame(currentLevel);
+  };
+
+  const resultMetrics: MetricItem[] = [
+    { label: "Differences Found", value: `${foundIds.size}/${theme.diffCount}`, color: "success" },
+    { label: "Visual Attention", value: `${lastScore}%`, color: "accent" },
+    { label: "Missed Taps", value: misses, color: misses > 2 ? "warning" : "default" },
+  ];
+
   return (
-    <Dialog open onOpenChange={(open) => !open && close()}>
-      <DialogContent className="max-w-xl w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 shadow-2xl">
-        <DialogHeader className="space-y-1 text-center">
-          <div className="w-12 h-12 rounded-2xl bg-amber-100 dark:bg-amber-900/60 text-amber-700 dark:text-amber-300 flex items-center justify-center mx-auto mb-2">
-            <Eye className="w-6 h-6" />
-          </div>
-          <DialogTitle className="text-xl font-bold text-slate-900 dark:text-white">
-            {t.spotDifferenceTitle || "Spot the Differences"}
-          </DialogTitle>
-          <DialogDescription className="text-xs text-slate-500 dark:text-slate-400">
-            {phase === "playing"
-              ? (t.spotInstructions || `Compare the two panels. Tap the ${totalDiffs} modified items in Panel B!`)
-              : (t.spotCompleted || "Visual scanning completed.")}
-          </DialogDescription>
-        </DialogHeader>
+    <Dialog open onOpenChange={(v) => !v && close()}>
+      <DialogContent className="game-dialog advanced-game max-w-lg bg-[#fffdf9] border-2 border-[#ded9d0] rounded-3xl p-5 sm:p-7 shadow-2xl text-[#111827] max-h-[92vh] overflow-y-auto">
+        <GameHeader
+          title="Spot The Difference"
+          icon="🔍"
+          currentLevel={currentLevel}
+          maxLevel={5}
+          questionIndex={foundIds.size}
+          totalQuestions={theme.diffCount}
+          phase={phase}
+          onSelectLevel={initGame}
+          onExit={close}
+          customSubtitle={`${theme.themeName} · Level ${currentLevel}`}
+        />
 
         {phase === "playing" ? (
-          <div className="space-y-4 my-2">
-            {/* Status */}
-            <div className="flex justify-between items-center text-xs font-semibold text-slate-600 dark:text-slate-300">
-              <span className="text-teal-700 dark:text-teal-400 font-bold">
-                Found: {foundIds.size} / {totalDiffs} differences
+          <div className="space-y-4 py-1 text-center animate-in fade-in duration-200">
+            {/* Header info */}
+            <div className="flex items-center justify-between text-xs">
+              <span className="font-bold text-[#5c52e8] bg-[#ebe9ff] px-3 py-1 rounded-xl border border-[#ded9d0]">
+                Theme: {theme.themeName}
               </span>
-              <span>Errors: {misses}</span>
+              <span className="font-bold text-[#0d6f65] bg-[#eff8f4] px-3 py-1 rounded-xl border border-[#cbded8]">
+                Found: {foundIds.size} of {theme.diffCount}
+              </span>
             </div>
-            <Progress value={(foundIds.size / totalDiffs) * 100} className="h-2 bg-slate-100 dark:bg-slate-800" />
 
-            {/* Side by side scene comparison */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
-              {/* Left Panel: Original */}
-              <div className="relative h-56 bg-slate-50 dark:bg-slate-800/40 rounded-2xl border border-slate-200 dark:border-slate-700 p-2 overflow-hidden shadow-inner">
-                <span className="absolute top-2 left-2 text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-lg bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200">
-                  Panel A (Original)
-                </span>
-                {items.map((item) => (
-                  <div
-                    key={item.id}
-                    style={{ left: `${item.x}%`, top: `${item.y}%` }}
-                    className="absolute -translate-x-1/2 -translate-y-1/2 text-4xl select-none"
-                  >
-                    {item.symbol}
-                  </div>
-                ))}
-              </div>
-
-              {/* Right Panel: Modified (Interactive) */}
-              <div className="relative h-56 bg-teal-50/40 dark:bg-teal-950/20 rounded-2xl border-2 border-teal-300 dark:border-teal-700 p-2 overflow-hidden shadow-inner">
-                <span className="absolute top-2 left-2 text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-lg bg-teal-600 text-white shadow-sm">
-                  Panel B (Find & Tap)
-                </span>
-                {items.map((item) => {
-                  const isFound = foundIds.has(item.id);
-                  return (
-                    <button
+            {/* Side-by-side Scenes */}
+            <div className="grid grid-cols-2 gap-2.5">
+              {/* Left Panel: Original Reference */}
+              <div className="p-3 bg-[#f8f6f0] border-2 border-[#ded9d0] rounded-2xl">
+                <div className="text-[11px] font-bold text-[#666778] mb-2 uppercase tracking-wider">
+                  Original Scene
+                </div>
+                <div className="grid grid-cols-3 gap-2">
+                  {items.map((item) => (
+                    <div
                       key={item.id}
-                      type="button"
-                      onClick={() => handleTapModifiedItem(item)}
-                      style={{ left: `${item.x}%`, top: `${item.y}%` }}
-                      className={`absolute -translate-x-1/2 -translate-y-1/2 text-4xl p-2 rounded-2xl transition-transform active:scale-90 ${
-                        isFound
-                          ? "ring-4 ring-emerald-500 bg-emerald-100 dark:bg-emerald-900/60 scale-110"
-                          : "hover:scale-110 cursor-pointer"
-                      }`}
+                      className="h-14 rounded-xl bg-white border border-[#ded9d0] flex items-center justify-center text-2xl select-none shadow-xs"
                     >
-                      {item.diffSymbol}
-                      {isFound && (
-                        <span className="absolute -top-1 -right-1 w-5 h-5 bg-emerald-600 text-white rounded-full flex items-center justify-center text-[10px] shadow">
-                          ✓
-                        </span>
-                      )}
-                    </button>
-                  );
-                })}
+                      {item.symbol}
+                    </div>
+                  ))}
+                </div>
               </div>
+
+              {/* Right Panel: Modified Scene with Differences to Tap */}
+              <div className="p-3 bg-[#f8f6f0] border-2 border-[#ded9d0] rounded-2xl">
+                <div className="text-[11px] font-bold text-[#5c52e8] mb-2 uppercase tracking-wider">
+                  Tap Differences Below
+                </div>
+                <div className="grid grid-cols-3 gap-2">
+                  {items.map((item) => {
+                    const isFound = foundIds.has(item.id);
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => handleTapModifiedItem(item)}
+                        className={`h-14 rounded-xl flex items-center justify-center text-2xl transition shadow-xs cursor-pointer active:scale-95 border-2 ${
+                          isFound
+                            ? "bg-[#eff8f4] border-[#0d6f65] scale-95 ring-2 ring-[#0d6f65]/40"
+                            : "bg-white border-[#ded9d0] hover:border-[#5c52e8]"
+                        }`}
+                      >
+                        {isFound ? "✓" : item.diffSymbol}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+
+            <div className="text-center pt-1">
+              <button
+                type="button"
+                onClick={() => finishLevel(theme.diffCount, misses + 1)}
+                className="text-xs text-[#666778] hover:text-[#111827] underline transition"
+              >
+                Can't find the rest? Finish round &rarr;
+              </button>
             </div>
           </div>
         ) : (
-          /* Results */
-          <div className="py-6 text-center space-y-4">
-            <div className="w-16 h-16 rounded-3xl bg-amber-100 dark:bg-amber-900 text-amber-700 dark:text-amber-300 flex items-center justify-center mx-auto">
-              <Sparkles className="w-8 h-8" />
-            </div>
-            <h3 className="text-2xl font-bold text-slate-900 dark:text-white">
-              {t.sharpEye || "Sharp Observation!"}
-            </h3>
-            <p className="text-sm text-slate-600 dark:text-slate-400">
-              You spotted all {foundIds.size} differences in the scene!
-            </p>
-
-            <div className="p-4 bg-slate-50 dark:bg-slate-800/50 rounded-2xl flex justify-around text-center text-sm font-semibold">
-              <div>
-                <div className="text-xs text-slate-400">Differences</div>
-                <div className="text-lg text-emerald-600 font-black">
-                  {foundIds.size}/{totalDiffs}
-                </div>
-              </div>
-              <div>
-                <div className="text-xs text-slate-400">Mistakes</div>
-                <div className="text-lg text-slate-800 dark:text-slate-200 font-black">{misses}</div>
-              </div>
-            </div>
-
-            <button
-              onClick={close}
-              disabled={saving}
-              className="w-full py-3.5 rounded-2xl bg-teal-700 hover:bg-teal-800 text-white font-bold shadow-lg transition-all"
-            >
-              {saving ? "Saving..." : (t.continue || "Continue")}
-            </button>
-          </div>
+          <GameCompletionModal
+            level={currentLevel}
+            maxLevel={5}
+            score={lastScore}
+            accuracy={lastScore}
+            performanceText="Differences spotted! Visual discrimination and comparison active."
+            condition="dementia"
+            metrics={resultMetrics}
+            saveStatus={saveStatus}
+            onNextLevel={handleNextLevel}
+            onPlayAgain={handlePlayAgain}
+            onFinish={close}
+          />
         )}
       </DialogContent>
     </Dialog>

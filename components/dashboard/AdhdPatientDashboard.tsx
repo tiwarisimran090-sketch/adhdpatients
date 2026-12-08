@@ -31,12 +31,14 @@ interface Props {
   patientName?: string;
   onLaunchGame?: (gameName: string) => void;
   onSignOut?: () => void;
+  showBanner?: boolean;
 }
 
 export function AdhdPatientDashboard({
   patientName = "Alex",
   onLaunchGame,
   onSignOut,
+  showBanner = true,
 }: Props) {
   // Focus Timer (Pomodoro) State
   const FOCUS_SECONDS = 25 * 60;
@@ -139,43 +141,59 @@ export function AdhdPatientDashboard({
   };
 
   return (
-    <div className="space-y-8 animate-in fade-in duration-300">
-      {/* Welcome Banner */}
-      <div className="bg-gradient-to-r from-[#171e2e] via-[#212445] to-[#2b1f48] text-white p-6 sm:p-8 rounded-3xl shadow-lg border border-[#3e3b5e]">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-500/20 text-indigo-300 text-xs font-bold uppercase tracking-wider mb-2">
-              <Zap className="w-3.5 h-3.5 text-indigo-400" />
-              ADHD Focus &amp; Executive Workspace
+    <div className="space-y-6 animate-in fade-in duration-300 w-full">
+      {/* Welcome Banner (when standalone) or Section Head (when embedded on overview page) */}
+      {showBanner ? (
+        <div className="bg-[radial-gradient(circle_at_90%_20%,rgba(112,99,246,0.54),transparent_33%),linear-gradient(135deg,#101728,#191930_75%)] border border-[#25233c] text-white p-6 sm:p-8 rounded-3xl shadow-lg">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#ebe9ff] text-[#5c52e8] text-xs font-bold uppercase tracking-wider mb-2">
+                <Zap className="w-3.5 h-3.5" />
+                ADHD Focus &amp; Executive Workspace
+              </div>
+              <h1 className="text-2xl sm:text-4xl font-bold font-['Instrument_Serif',Georgia,serif]">
+                Welcome back, {patientName}
+              </h1>
+              <p className="text-sm text-slate-300 mt-1 max-w-xl">
+                Break tasks into micro-steps, build your dopamine streak with focused sprints, and train impulse control.
+              </p>
             </div>
-            <h1 className="text-2xl sm:text-4xl font-bold font-['Instrument_Serif',Georgia,serif]">
-              Welcome back, {patientName}
-            </h1>
-            <p className="text-sm text-slate-300 mt-1 max-w-xl">
-              Break tasks into micro-steps, build your dopamine streak with focused sprints, and train impulse control.
-            </p>
-          </div>
 
-          <div className="flex items-center gap-3">
-            <div className="flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-amber-500/20 border border-amber-400/30 text-amber-200 text-sm font-bold">
-              <Flame className="w-5 h-5 text-amber-400 fill-amber-400" />
-              <span>5 Day Streak</span>
-            </div>
-            <div className="flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-indigo-500/20 border border-indigo-400/30 text-indigo-200 text-sm font-bold">
-              <Award className="w-5 h-5 text-indigo-400" />
-              <span>{completedSessions * 25} Focus Mins</span>
+            <div className="flex items-center gap-3">
+              <div className="flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-white/10 border border-white/15 text-[#fde68a] text-sm font-bold">
+                <Flame className="w-5 h-5 text-[#f59e0b] fill-[#f59e0b]" />
+                <span>5 Day Streak</span>
+              </div>
+              <div className="flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-white/10 border border-white/15 text-[#ebe9ff] text-sm font-bold">
+                <Award className="w-5 h-5 text-[#a594fd]" />
+                <span>{completedSessions * 25} Focus Mins</span>
+              </div>
             </div>
           </div>
         </div>
-      </div>
+      ) : (
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2 border-b border-[#ded9d0] pb-4">
+          <div>
+            <p className="eyebrow text-[#5c52e8] text-xs font-bold uppercase tracking-wider">
+              Focus &amp; Executive Tools
+            </p>
+            <h2 className="text-2xl sm:text-3xl font-bold font-['Instrument_Serif',Georgia,serif] text-[#111827] mt-1">
+              Focus Sprint &amp; Executive Organizer
+            </h2>
+          </div>
+          <p className="text-xs text-[#666778]">
+            Work in structured 25-minute sprints and break complex tasks into actionable micro-steps.
+          </p>
+        </div>
+      )}
 
       {/* Main Grid: Focus Timer + Executive Function Organizer */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Left Column: Focus Sprint Timer */}
         <div className="lg:col-span-5 space-y-6">
-          <div className="bg-white border-2 border-[#ded9d0] rounded-3xl p-6 md:p-8 text-center shadow-sm">
+          <div className="bg-[#fffdf9] border-2 border-[#ded9d0] rounded-3xl p-6 md:p-8 text-center shadow-sm">
             {/* Mode Switcher */}
-            <div className="inline-flex p-1 rounded-2xl bg-[#f8f6f0] border border-[#cbded8] mb-6">
+            <div className="inline-flex p-1 rounded-2xl bg-[#f8f6f0] border border-[#ded9d0] mb-6">
               <button
                 type="button"
                 onClick={() => switchMode("focus")}
@@ -217,8 +235,8 @@ export function AdhdPatientDashboard({
                 onClick={toggleTimer}
                 className={`px-8 py-3.5 rounded-2xl font-bold text-sm text-white flex items-center gap-2 shadow-md transition-all ${
                   isRunning
-                    ? "bg-amber-600 hover:bg-amber-700"
-                    : "bg-[#111827] hover:bg-[#5c52e8]"
+                    ? "bg-[#92400e] hover:bg-[#78350f]"
+                    : "bg-[#111827] hover:bg-[#24233a]"
                 }`}
               >
                 {isRunning ? (
@@ -237,7 +255,7 @@ export function AdhdPatientDashboard({
               <button
                 type="button"
                 onClick={resetTimer}
-                className="p-3.5 rounded-2xl border border-[#cbded8] bg-[#f8f6f0] hover:bg-white text-[#666778] hover:text-[#111827] transition-colors"
+                className="p-3.5 rounded-2xl border border-[#ded9d0] bg-[#f8f6f0] hover:bg-[#ebe9ff]/40 text-[#666778] hover:text-[#111827] transition-colors"
                 aria-label="Reset timer"
               >
                 <RotateCcw className="w-4 h-4" />
@@ -245,34 +263,38 @@ export function AdhdPatientDashboard({
             </div>
 
             {/* Completed sessions today */}
-            <div className="mt-8 pt-4 border-t border-[#f0ece3] flex items-center justify-between text-xs text-[#666778]">
+            <div className="mt-8 pt-4 border-t border-[#ded9d0] flex items-center justify-between text-xs text-[#666778]">
               <span>Completed blocks today:</span>
               <span className="font-bold text-[#111827]">{completedSessions} cycles ({(completedSessions * 25)} mins)</span>
             </div>
           </div>
 
           {/* Attention & Cognitive Training Launchpad */}
-          <div className="bg-white border-2 border-[#ded9d0] rounded-3xl p-6 shadow-sm">
-            <h2 className="font-bold text-base text-[#111827] flex items-center gap-2 mb-3">
+          <div className="bg-[#fffdf9] border-2 border-[#ded9d0] rounded-3xl p-6 shadow-sm">
+            <h2 className="font-bold text-base text-[#111827] flex items-center gap-2 mb-3 font-['Instrument_Serif',Georgia,serif] text-xl">
               <Gamepad2 className="w-5 h-5 text-[#5c52e8]" />
               ADHD Cognitive &amp; Impulse Games
             </h2>
             <p className="text-xs text-[#666778] mb-4">
-              Fast 3-minute games scientifically tuned for reaction speed, impulse suppression, and working memory.
+              Condition-specific games scientifically tuned for reaction speed, impulse suppression, and working memory.
             </p>
 
             <div className="grid grid-cols-2 gap-2.5">
               {[
-                { name: "Reaction Time", desc: "Impulse inhibition" },
-                { name: "Pattern Recall", desc: "Working memory" },
-                { name: "Word Trail", desc: "Cognitive shifting" },
-                { name: "Category Challenge", desc: "Executive grouping" },
+                { name: "Go No-Go", desc: "Impulse inhibition & stop response" },
+                { name: "Continuous Focus", desc: "Sustained vigilance stream" },
+                { name: "Target Hunt", desc: "Visual search in clutter" },
+                { name: "Distractor Challenge", desc: "Interference filtering" },
+                { name: "Sequence Recall", desc: "Working memory digit span" },
+                { name: "Rule Switch", desc: "Cognitive flexibility" },
+                { name: "Task Planner", desc: "Executive prioritization" },
+                { name: "Rapid Match", desc: "Processing speed" },
               ].map((game) => (
                 <button
                   key={game.name}
                   type="button"
                   onClick={() => onLaunchGame && onLaunchGame(game.name)}
-                  className="p-3 rounded-2xl bg-[#f8f6f0] hover:bg-[#ebe9ff]/50 border border-[#cbded8] hover:border-[#5c52e8] text-left transition-all group"
+                  className="p-3 rounded-2xl bg-[#f8f6f0] hover:bg-[#ebe9ff]/50 border border-[#ded9d0] hover:border-[#5c52e8] text-left transition-all group"
                 >
                   <div className="font-bold text-xs text-[#111827] group-hover:text-[#5c52e8]">
                     {game.name}
@@ -287,7 +309,7 @@ export function AdhdPatientDashboard({
         {/* Right Column: Executive Function Organizer & Brain Dump */}
         <div className="lg:col-span-7 space-y-6">
           {/* Executive Function Task Breakdown */}
-          <div className="bg-white border-2 border-[#ded9d0] rounded-3xl p-6 md:p-8 shadow-sm">
+          <div className="bg-[#fffdf9] border-2 border-[#ded9d0] rounded-3xl p-6 md:p-8 shadow-sm">
             <div className="flex items-center justify-between mb-4">
               <div>
                 <h2 className="text-xl font-bold text-[#111827] flex items-center gap-2 font-['Instrument_Serif',Georgia,serif]">
@@ -307,11 +329,11 @@ export function AdhdPatientDashboard({
                 placeholder="Enter a small next step (e.g. 'Open laptop and review email 1')…"
                 value={taskInput}
                 onChange={(e) => setTaskInput(e.target.value)}
-                className="flex-1 px-4 py-2.5 rounded-xl border border-[#cbded8] text-sm text-[#111827] bg-[#f8f6f0] focus:outline-none focus:border-[#5c52e8]"
+                className="flex-1 px-4 py-2.5 rounded-xl border border-[#ded9d0] text-sm text-[#111827] bg-[#f8f6f0] focus:outline-none focus:border-[#5c52e8]"
               />
               <button
                 type="submit"
-                className="px-4 py-2.5 rounded-xl bg-[#111827] hover:bg-[#5c52e8] text-white font-bold text-xs flex items-center gap-1.5 transition-colors shadow-sm"
+                className="px-4 py-2.5 rounded-xl bg-[#111827] hover:bg-[#24233a] text-white font-bold text-xs flex items-center gap-1.5 transition-colors shadow-sm"
               >
                 <Plus className="w-4 h-4" />
                 <span>Add Step</span>
@@ -326,7 +348,7 @@ export function AdhdPatientDashboard({
                   className={`p-3.5 rounded-2xl border transition-all flex items-center justify-between ${
                     task.completed
                       ? "bg-[#f8f6f0]/60 border-[#ded9d0] opacity-60"
-                      : "bg-white border-[#ded9d0] hover:border-[#5c52e8]"
+                      : "bg-[#f8f6f0] border-[#ded9d0] hover:border-[#5c52e8]"
                   }`}
                 >
                   <button
@@ -335,7 +357,7 @@ export function AdhdPatientDashboard({
                     className="flex items-center gap-3 text-left flex-1"
                   >
                     {task.completed ? (
-                      <CheckCircle2 className="w-5 h-5 text-emerald-600 fill-emerald-100 shrink-0" />
+                      <CheckCircle2 className="w-5 h-5 text-[#0d6f65] fill-[#eff8f4] shrink-0" />
                     ) : (
                       <Circle className="w-5 h-5 text-[#666778] shrink-0" />
                     )}
@@ -362,9 +384,9 @@ export function AdhdPatientDashboard({
           </div>
 
           {/* Distraction Parking Lot (Brain Dump) */}
-          <div className="bg-[#f8f6f0] border-2 border-[#cbded8] rounded-3xl p-6 shadow-sm">
+          <div className="bg-[#fffdf9] border-2 border-[#ded9d0] rounded-3xl p-6 shadow-sm">
             <div className="flex items-center justify-between mb-3">
-              <h2 className="font-bold text-base text-[#111827] flex items-center gap-2">
+              <h2 className="font-bold text-base text-[#111827] flex items-center gap-2 font-['Instrument_Serif',Georgia,serif] text-xl">
                 <FileEdit className="w-5 h-5 text-[#5c52e8]" />
                 Distraction Parking Lot (Brain Dump)
               </h2>
@@ -380,11 +402,11 @@ export function AdhdPatientDashboard({
                 placeholder="Park a distracting idea or chore for later…"
                 value={distractionInput}
                 onChange={(e) => setDistractionInput(e.target.value)}
-                className="flex-1 px-3.5 py-2 rounded-xl border border-[#cbded8] bg-white text-xs text-[#111827] focus:outline-none focus:border-[#5c52e8]"
+                className="flex-1 px-3.5 py-2 rounded-xl border border-[#ded9d0] bg-[#f8f6f0] text-xs text-[#111827] focus:outline-none focus:border-[#5c52e8]"
               />
               <button
                 type="submit"
-                className="px-3.5 py-2 rounded-xl bg-[#111827] hover:bg-[#5c52e8] text-white font-bold text-xs transition-colors"
+                className="px-3.5 py-2 rounded-xl bg-[#111827] hover:bg-[#24233a] text-white font-bold text-xs transition-colors"
               >
                 Park Thought
               </button>
@@ -394,13 +416,13 @@ export function AdhdPatientDashboard({
               {distractions.map((item, idx) => (
                 <div
                   key={idx}
-                  className="px-3 py-2 bg-white rounded-xl border border-[#ded9d0] text-xs text-[#24233a] flex items-center justify-between"
+                  className="px-3 py-2 bg-[#f8f6f0] rounded-xl border border-[#ded9d0] text-xs text-[#24233a] flex items-center justify-between"
                 >
                   <span>{item}</span>
                   <button
                     type="button"
                     onClick={() => removeDistraction(idx)}
-                    className="text-[#666778] hover:text-emerald-700 text-[11px] font-semibold"
+                    className="text-[#666778] hover:text-[#0d6f65] text-[11px] font-semibold"
                   >
                     Done
                   </button>

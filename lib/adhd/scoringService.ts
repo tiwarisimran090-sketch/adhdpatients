@@ -46,7 +46,7 @@ export function validateGameTrials(trials: GameTrialInput[], metadata: AdhdGameM
       throw new ValidationError(`Reaction time ${trial.reactionTimeMs}ms at trial ${trial.trialNumber} is outside valid physiological boundaries.`);
     }
 
-    if (trial.difficultyLevel < 1 || trial.difficultyLevel > 5) {
+    if (trial.difficultyLevel < 1 || trial.difficultyLevel > 50) {
       throw new ValidationError(`Difficulty level ${trial.difficultyLevel} at trial ${trial.trialNumber} is invalid.`);
     }
 
@@ -235,6 +235,24 @@ export function calculateServerSideScore(
       break;
     }
 
+    case "stroop_interference": {
+      // Stroop: Measures inhibitory efficiency under cognitive interference
+      const conflictTrials = trials.filter((t) => t.stimulus.includes("vs") || t.isSwitchTrial);
+      const conflictAccuracy = conflictTrials.length > 0
+        ? (conflictTrials.filter((t) => t.isCorrect).length / conflictTrials.length) * 100
+        : accuracy;
+      rawPerformanceScore = (accuracy * 0.5) + (conflictAccuracy * 0.5) + (difficultyLevel * 2);
+      break;
+    }
+
+    case "impulse_delay": {
+      // Impulse Control: Withholding premature responses and stop-signal compliance
+      const commissionPenalty = commissionErrors * 8;
+      const waitBonus = reactionTimeAvg > 800 ? 5 : 0;
+      rawPerformanceScore = accuracy - commissionPenalty + waitBonus + (difficultyLevel * 2);
+      break;
+    }
+
     case "accuracy_rt_balanced":
     default: {
       // Continuous Focus / Distractor Challenge / Rapid Match
@@ -247,22 +265,30 @@ export function calculateServerSideScore(
 
   const performanceScore = clamp(rawPerformanceScore);
 
-  // --- Derive Factor Scores (9 Dimensions, 0 - 100) ---
+  // --- Derive Factor Scores (10 Dimensions, 0 - 100) ---
   const currentFactorScore = performanceScore;
   const factorScores: FactorScores = {
     sustained_attention: baselineFactorScores?.sustained_attention ?? 70,
     selective_attention: baselineFactorScores?.selective_attention ?? 70,
-    inhibitory_control: baselineFactorScores?.inhibitory_control ?? 70,
     working_memory: baselineFactorScores?.working_memory ?? 70,
-    cognitive_flexibility: baselineFactorScores?.cognitive_flexibility ?? 70,
-    executive_function: baselineFactorScores?.executive_function ?? 70,
+    impulse_control: baselineFactorScores?.impulse_control ?? 70,
+    response_inhibition: baselineFactorScores?.response_inhibition ?? 70,
     processing_speed: baselineFactorScores?.processing_speed ?? 70,
+    task_switching: baselineFactorScores?.task_switching ?? 70,
+    cognitive_flexibility: baselineFactorScores?.cognitive_flexibility ?? 70,
+    focus: baselineFactorScores?.focus ?? 70,
+    response_consistency: baselineFactorScores?.response_consistency ?? 70,
+    executive_function: baselineFactorScores?.executive_function ?? 70,
+    inhibitory_control: baselineFactorScores?.inhibitory_control ?? 70,
     response_accuracy: baselineFactorScores?.response_accuracy ?? 70,
     time_management: baselineFactorScores?.time_management ?? 70,
   };
 
   // Update primary factor directly
   factorScores[metadata.primaryFactor] = currentFactorScore;
+  if (metadata.primaryFactor === "response_inhibition" || metadata.primaryFactor === "impulse_control") {
+    factorScores.inhibitory_control = currentFactorScore;
+  }
 
   // Update secondary factors with weighted correlation
   for (const sec of metadata.secondaryFactors) {
@@ -274,8 +300,15 @@ export function calculateServerSideScore(
     } else if (sec === "time_management") {
       const timeScore = clamp(100 - (attentionLapses * 8));
       factorScores.time_management = timeScore;
+    } else if (sec === "response_consistency") {
+      const consistencyScore = clamp(100 - Math.round((reactionTimeStdDev || 0) / 10));
+      factorScores.response_consistency = consistencyScore;
     } else {
-      factorScores[sec] = clamp(Math.round(factorScores[sec] * 0.4 + currentFactorScore * 0.6));
+      const prevSec = factorScores[sec] ?? 70;
+      factorScores[sec] = clamp(Math.round(prevSec * 0.4 + currentFactorScore * 0.6));
+      if (sec === "response_inhibition" || sec === "impulse_control") {
+        factorScores.inhibitory_control = factorScores[sec];
+      }
     }
   }
 

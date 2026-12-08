@@ -181,3 +181,50 @@ export function predictAdhdDifficulty(input: {
 }): AdaptiveDifficultyDecision {
   return defaultDifficultyEngine.predict(input);
 }
+
+export function evaluateAdaptiveDifficulty(input: {
+  difficultyLevel: number;
+  accuracy: number;
+  commissionErrors?: number;
+  omissionErrors?: number;
+  reactionTimeAvg?: number;
+  reactionTimeStdDev?: number;
+  attentionLapses?: number;
+}): {
+  nextLevel: number;
+  delta: number;
+  label: string;
+  reason: string;
+  confidence: number;
+} {
+  const currentLevel = clampLevel(input.difficultyLevel);
+  const accuracy = input.accuracy;
+  const commission = input.commissionErrors || 0;
+
+  if (accuracy >= 85 && commission <= 1 && currentLevel < 5) {
+    return {
+      nextLevel: currentLevel + 1,
+      delta: 1,
+      label: "level_up",
+      reason: `High inhibitory control & accuracy (${accuracy}%) achieved. Advancing to Level ${currentLevel + 1}.`,
+      confidence: 0.85,
+    };
+  }
+  if (accuracy < 60 || commission >= 4) {
+    return {
+      nextLevel: Math.max(1, currentLevel - 1),
+      delta: -1,
+      label: "level_down",
+      reason: `Elevated error rate (${commission} impulse errors). Adjusting difficulty to reinforce baseline control.`,
+      confidence: 0.8,
+    };
+  }
+  return {
+    nextLevel: currentLevel,
+    delta: 0,
+    label: "maintain",
+    reason: `Consistent performance at Level ${currentLevel}. Maintaining pacing to consolidate sustained attention.`,
+    confidence: 0.75,
+  };
+}
+

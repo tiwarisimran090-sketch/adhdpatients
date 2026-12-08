@@ -219,6 +219,93 @@ textarea:focus-visible {
   gap: 12px;
   min-width: 0;
 }
+.condition-switcher-wrap {
+  position: relative;
+  margin-left: 4px;
+}
+.condition-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 14px;
+  border-radius: 9999px;
+  font-size: 12px;
+  font-weight: 600;
+  border: 1px solid var(--line);
+  background: #ffffff;
+  color: var(--ink);
+  cursor: pointer;
+  transition: all 0.15s ease;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+}
+.condition-pill:hover {
+  border-color: #5c52e8;
+  background: #faf8f5;
+}
+.condition-pill-icon {
+  font-size: 14px;
+}
+.condition-dropdown {
+  position: absolute;
+  left: 0;
+  top: calc(100% + 8px);
+  width: 260px;
+  background: #ffffff;
+  border: 2px solid var(--line);
+  border-radius: 18px;
+  padding: 8px;
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.12);
+  z-index: 100;
+  animation: fadeInDown 0.15s ease-out;
+}
+.condition-dropdown-header {
+  padding: 6px 12px 8px;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+  border-bottom: 1px solid var(--line);
+}
+.condition-group {
+  padding: 6px 0;
+}
+.condition-group + .condition-group {
+  border-top: 1px solid #f0ece3;
+}
+.condition-group-title {
+  padding: 4px 12px;
+  font-size: 11px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.condition-group-item {
+  width: 100%;
+  text-align: left;
+  padding: 6px 14px;
+  font-size: 12px;
+  color: #24233a;
+  border: none;
+  background: none;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: background 0.12s ease;
+}
+.condition-group-item:hover {
+  background: #f4f0e8;
+}
+.condition-group-item.active {
+  font-weight: 700;
+  background: #eae5db;
+  color: #111827;
+}
+@media (max-width: 640px) {
+  .condition-pill-label strong {
+    display: none;
+  }
+}
 .menu-button {
   width: 44px;
   height: 44px;
@@ -3688,6 +3775,14 @@ textarea:focus-visible {
   border: 0;
   border-radius: 0;
   box-shadow: none;
+}
+.overview-composition > .condition-workspace,
+.patient-overview > .condition-workspace,
+.caregiver-overview > .condition-workspace,
+.condition-workspace {
+  grid-column: 1 / -1;
+  width: 100%;
+  margin-top: 28px;
 }
 .overview-composition .home-launches-head {
   align-items: end;

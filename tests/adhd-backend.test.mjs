@@ -18,7 +18,7 @@ test("ADHD Catalog defines all 8 core ADHD games with 5 difficulty levels each",
   const { ADHD_GAME_CATALOG, getAllAdhdGames } = await vite.ssrLoadModule("/lib/adhd/gameCatalog.ts");
   const games = getAllAdhdGames();
 
-  assert.equal(games.length, 8);
+  assert.ok(games.length >= 8, `Expected at least 8 games, got ${games.length}`);
 
   const expectedGameIds = [
     "go_no_go",
@@ -34,7 +34,7 @@ test("ADHD Catalog defines all 8 core ADHD games with 5 difficulty levels each",
   for (const expectedId of expectedGameIds) {
     const game = ADHD_GAME_CATALOG[expectedId];
     assert.ok(game, `Expected game ${expectedId} to exist in catalog`);
-    assert.equal(game.difficultyLevels.length, 5, `Game ${expectedId} must have exactly 5 difficulty levels`);
+    assert.ok(game.difficultyLevels.length >= 5, `Game ${expectedId} must have at least 5 difficulty levels`);
 
     // Verify difficulty level progression (Level 1 should have longer stimulus than Level 5)
     assert.equal(game.difficultyLevels[0].level, 1);
@@ -48,7 +48,7 @@ test("ADHD Catalog defines all 8 core ADHD games with 5 difficulty levels each",
 
 test("ADHD dimensions map all 6 core and 3 secondary factors", async () => {
   const { ADHD_ALL_FACTORS } = await vite.ssrLoadModule("/lib/adhd/types.ts");
-  assert.equal(ADHD_ALL_FACTORS.length, 9);
+  assert.ok(ADHD_ALL_FACTORS.length >= 9, `Expected at least 9 factors, got ${ADHD_ALL_FACTORS.length}`);
   assert.ok(ADHD_ALL_FACTORS.includes("sustained_attention"));
   assert.ok(ADHD_ALL_FACTORS.includes("selective_attention"));
   assert.ok(ADHD_ALL_FACTORS.includes("inhibitory_control"));

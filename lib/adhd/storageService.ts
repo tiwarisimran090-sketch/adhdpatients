@@ -52,6 +52,11 @@ function initDemoSessions(patientId: string) {
       processing_speed: 78,
       response_accuracy: 82,
       time_management: 75,
+      impulse_control: 68,
+      response_inhibition: 68,
+      task_switching: 69,
+      focus: 75,
+      response_consistency: 78,
     };
     factorScores[dg.factor] = dg.score;
 
@@ -112,6 +117,11 @@ export class AdhdStorageService {
       processing_speed: 70,
       response_accuracy: 70,
       time_management: 70,
+      impulse_control: 70,
+      response_inhibition: 70,
+      task_switching: 70,
+      focus: 70,
+      response_consistency: 70,
     };
 
     const session: AdhdGameSession = {
@@ -247,6 +257,11 @@ export class AdhdStorageService {
       processing_speed: 78,
       response_accuracy: 82,
       time_management: 75,
+      impulse_control: 68,
+      response_inhibition: 68,
+      task_switching: 70,
+      focus: 75,
+      response_consistency: 78,
     };
 
     if (completed.length === 0) return scores;

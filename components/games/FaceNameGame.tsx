@@ -1,14 +1,15 @@
 "use client";
 
-import React, { useState, useEffect, useRef } from "react";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "../ui/dialog";
-import { Progress } from "../ui/progress";
-import { Users, Sparkles, Check, X, Clock } from "lucide-react";
+import React, { useState, useEffect, useRef, useCallback } from "react";
+import { Dialog, DialogContent } from "../ui/dialog";
+import { Users, Sparkles, Check, X, Clock, ArrowRight } from "lucide-react";
+import { GameHeader } from "./common/GameHeader";
+import { GameCompletionModal, MetricItem } from "./common/GameCompletionModal";
 
 type Props = {
   level: number;
   close: () => void;
-  save: (score: number, duration: number, raw?: Record<string, unknown>) => Promise<void>;
+  save: (score: number, duration: number, raw?: Record<string, unknown>, shouldClose?: boolean) => Promise<void>;
   language: string;
   t: Record<string, string>;
 };
@@ -18,23 +19,53 @@ type Person = {
   name: string;
   relation: string;
   avatar: string;
-  bg: string;
 };
 
-const PEOPLE_DATABASE: Person[] = [
-  { id: 1, name: "Sunita", relation: "Friend", avatar: "👵", bg: "bg-amber-100 dark:bg-amber-950/50" },
-  { id: 2, name: "Ramesh", relation: "Neighbor", avatar: "👴", bg: "bg-blue-100 dark:bg-blue-950/50" },
-  { id: 3, name: "Kavita", relation: "Doctor", avatar: "👩‍⚕️", bg: "bg-teal-100 dark:bg-teal-950/50" },
-  { id: 4, name: "Vikram", relation: "Nephew", avatar: "👨", bg: "bg-emerald-100 dark:bg-emerald-950/50" },
-  { id: 5, name: "Preeti", relation: "Granddaughter", avatar: "👧", bg: "bg-rose-100 dark:bg-rose-950/50" },
-  { id: 6, name: "Aarav", relation: "Grandson", avatar: "👦", bg: "bg-indigo-100 dark:bg-indigo-950/50" },
-  { id: 7, name: "Dev", relation: "Driver", avatar: "🧔", bg: "bg-purple-100 dark:bg-purple-950/50" },
-  { id: 8, name: "Meera", relation: "Caregiver", avatar: "👩", bg: "bg-pink-100 dark:bg-pink-950/50" },
-];
+const PEOPLE_BY_LEVEL: Record<number, Person[]> = {
+  1: [
+    { id: 1, name: "Sunita", relation: "Sister", avatar: "👵" },
+    { id: 2, name: "Ramesh", relation: "Neighbor", avatar: "👴" },
+    { id: 3, name: "Kavita", relation: "Family Doctor", avatar: "👩‍⚕️" },
+    { id: 4, name: "Vikram", relation: "Nephew", avatar: "👨" },
+    { id: 5, name: "Preeti", relation: "Granddaughter", avatar: "👧" },
+  ],
+  2: [
+    { id: 6, name: "Aarav", relation: "Grandson", avatar: "👦" },
+    { id: 7, name: "Meera", relation: "Home Caregiver", avatar: "👩" },
+    { id: 8, name: "Dev", relation: "Driver & Helper", avatar: "🧔" },
+    { id: 9, name: "Aunt Nirmala", relation: "Cousin", avatar: "👵" },
+    { id: 10, name: "Rajiv", relation: "Son-in-law", avatar: "👨‍🍳" },
+  ],
+  3: [
+    { id: 11, name: "Maya", relation: "Elder Daughter", avatar: "👩" },
+    { id: 12, name: "David", relation: "Architect Son", avatar: "👨" },
+    { id: 13, name: "Kabir", relation: "College Grandson", avatar: "🧑‍🎓" },
+    { id: 14, name: "Pooja", relation: "Sitar Teacher", avatar: "👩‍🏫" },
+    { id: 15, name: "Dr. Kulkarni", relation: "Neurologist", avatar: "🩺" },
+  ],
+  4: [
+    { id: 16, name: "Brij Mohan", relation: "School Friend", avatar: "👴" },
+    { id: 17, name: "Shreya", relation: "Daughter-in-law", avatar: "👩‍🔬" },
+    { id: 18, name: "Deepak", relation: "Orchard Neighbor", avatar: "👨" },
+    { id: 19, name: "Tara", relation: "Great-Granddaughter", avatar: "👧" },
+    { id: 20, name: "Prof. Sen", relation: "Book Club Host", avatar: "👨‍🏫" },
+  ],
+  5: [
+    { id: 21, name: "Kamla Didi", relation: "Elder Matriarch", avatar: "👵" },
+    { id: 22, name: "Advait", relation: "Chess Champion Grandson", avatar: "🧑" },
+    { id: 23, name: "Lata Ji", relation: "Music Companion", avatar: "👩‍🦳" },
+    { id: 24, name: "Nurse Suman", relation: "Wellness Assistant", avatar: "👩‍⚕️" },
+    { id: 25, name: "Uncle Alok", relation: "Brother", avatar: "👴" },
+  ],
+};
 
-export function FaceNameGame({ level, close, save, language, t }: Props) {
-  const [phase, setPhase] = useState<"study" | "recall" | "feedback" | "result">("study");
-  const pairCount = level >= 15 ? 4 : 3;
+function shuffleArray<T>(arr: T[]): T[] {
+  return [...arr].sort(() => Math.random() - 0.5);
+}
+
+export function FaceNameGame({ level: initialLevel, close, save, language, t }: Props) {
+  const [currentLevel, setCurrentLevel] = useState(initialLevel || 1);
+  const TOTAL_QUESTIONS = 5;
 
   const [currentPairSet, setCurrentPairSet] = useState<Person[]>([]);
   const [recallIndex, setRecallIndex] = useState(0);
@@ -42,250 +73,265 @@ export function FaceNameGame({ level, close, save, language, t }: Props) {
   const [selectedAnswer, setSelectedAnswer] = useState<string | null>(null);
   const [isCorrect, setIsCorrect] = useState<boolean | null>(null);
 
-  const [studyTimer, setStudyTimer] = useState(8);
+  const [phase, setPhase] = useState<"study" | "recall" | "levelComplete" | "gameComplete">("study");
+  const [studyTimer, setStudyTimer] = useState(7);
   const [correctCount, setCorrectCount] = useState(0);
-  const [totalQuestions, setTotalQuestions] = useState(0);
-  const [reactionTimes, setReactionTimes] = useState<number[]>([]);
-  const [saving, setSaving] = useState(false);
+  const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");
+  const [lastScore, setLastScore] = useState(0);
+  const [startedAt, setStartedAt] = useState(Date.now());
 
-  const recallStartTimeRef = useRef<number>(0);
-  const gameStartTimeRef = useRef<number>(Date.now());
-
-  // Setup game with randomized distinct people
-  useEffect(() => {
-    gameStartTimeRef.current = Date.now();
-    const shuffled = [...PEOPLE_DATABASE].sort(() => Math.random() - 0.5).slice(0, pairCount);
-    setCurrentPairSet(shuffled);
-    setTotalQuestions(shuffled.length);
-  }, [pairCount]);
-
-  // Study timer countdown
-  useEffect(() => {
-    if (phase !== "study") return;
-    if (studyTimer <= 0) {
-      setPhase("recall");
-      setupRecallQuestion(0, currentPairSet);
-      return;
-    }
-    const timer = setTimeout(() => {
-      setStudyTimer((s) => s - 1);
-    }, 1000);
-    return () => clearTimeout(timer);
-  }, [phase, studyTimer, currentPairSet]);
+  const timerRef = useRef<NodeJS.Timeout | null>(null);
 
   const setupRecallQuestion = (idx: number, pairSet: Person[]) => {
     const target = pairSet[idx];
     if (!target) return;
 
-    // Generate 4 candidate names: 1 correct + 3 distractors
-    const otherNames = PEOPLE_DATABASE.filter((p) => p.name !== target.name).map((p) => p.name);
-    const shuffledOthers = otherNames.sort(() => Math.random() - 0.5).slice(0, 3);
-    const candidateOptions = [...shuffledOthers, target.name].sort(() => Math.random() - 0.5);
+    const otherNames = pairSet.filter((p) => p.name !== target.name).map((p) => p.name);
+    const candidateOptions = shuffleArray([target.name, ...otherNames.slice(0, 3)]);
 
     setRecallIndex(idx);
     setOptions(candidateOptions);
     setSelectedAnswer(null);
     setIsCorrect(null);
     setPhase("recall");
-    recallStartTimeRef.current = Date.now();
   };
+
+  const initGame = (lvl: number) => {
+    const clamped = Math.max(1, Math.min(5, lvl));
+    setCurrentLevel(clamped);
+    const people = PEOPLE_BY_LEVEL[clamped] || PEOPLE_BY_LEVEL[1];
+    const shuffled = shuffleArray(people).slice(0, TOTAL_QUESTIONS);
+    setCurrentPairSet(shuffled);
+    setRecallIndex(0);
+    setCorrectCount(0);
+    setStudyTimer(7);
+    setSaveStatus("idle");
+    setStartedAt(Date.now());
+    setPhase("study");
+  };
+
+  useEffect(() => {
+    initGame(currentLevel);
+  }, []);
+
+  // Study timer
+  useEffect(() => {
+    if (phase !== "study") return;
+    timerRef.current = setInterval(() => {
+      setStudyTimer((t) => {
+        if (t <= 1) {
+          if (timerRef.current) clearInterval(timerRef.current);
+          setupRecallQuestion(0, currentPairSet);
+          return 0;
+        }
+        return t - 1;
+      });
+    }, 1000);
+
+    return () => {
+      if (timerRef.current) clearInterval(timerRef.current);
+    };
+  }, [phase, currentPairSet]);
+
+  const finishLevel = useCallback(
+    async (finalCorrect: number) => {
+      const score = Math.round((finalCorrect / TOTAL_QUESTIONS) * 100);
+      const duration = Math.max(1, Math.round((Date.now() - startedAt) / 1000));
+      setLastScore(score);
+      setSaveStatus("saving");
+
+      try {
+        await save(
+          score,
+          duration,
+          {
+            level: currentLevel,
+            correctCount: finalCorrect,
+            totalQuestions: TOTAL_QUESTIONS,
+          },
+          false // Keep modal open!
+        );
+        setSaveStatus("saved");
+      } catch (err) {
+        console.error("Failed to save Face & Name:", err);
+        setSaveStatus("error");
+      }
+
+      if (currentLevel >= 5) {
+        setPhase("gameComplete");
+      } else {
+        setPhase("levelComplete");
+      }
+    },
+    [startedAt, currentLevel, save]
+  );
 
   const handleSelectName = (name: string) => {
     if (phase !== "recall" || selectedAnswer !== null) return;
 
-    const reaction = Date.now() - recallStartTimeRef.current;
-    setReactionTimes((prev) => [...prev, reaction]);
-
     const target = currentPairSet[recallIndex];
     const correct = name === target.name;
+    const nextCorrect = correctCount + (correct ? 1 : 0);
 
     setSelectedAnswer(name);
     setIsCorrect(correct);
     if (correct) {
-      setCorrectCount((c) => c + 1);
+      setCorrectCount(nextCorrect);
     }
-
-    setPhase("feedback");
 
     setTimeout(() => {
-      if (recallIndex + 1 < currentPairSet.length) {
-        setupRecallQuestion(recallIndex + 1, currentPairSet);
+      if (recallIndex >= TOTAL_QUESTIONS - 1) {
+        void finishLevel(nextCorrect);
       } else {
-        finishGame(correct ? correctCount + 1 : correctCount);
+        setupRecallQuestion(recallIndex + 1, currentPairSet);
       }
-    }, 1200);
+    }, 600);
   };
 
-  const finishGame = async (finalCorrect: number) => {
-    setPhase("result");
-    setSaving(true);
-    const duration = Math.round((Date.now() - gameStartTimeRef.current) / 1000);
-    const accuracy = totalQuestions > 0 ? finalCorrect / totalQuestions : 0.5;
-    const avgReaction =
-      reactionTimes.length > 0
-        ? Math.round(reactionTimes.reduce((a, b) => a + b, 0) / reactionTimes.length)
-        : 800;
-
-    const finalScore = Math.max(25, Math.min(100, Math.round(accuracy * 100)));
-
-    try {
-      await save(finalScore, duration, {
-        accuracy,
-        reactionTimeMs: avgReaction,
-        averageReactionTimeMs: avgReaction,
-        correctAnswers: finalCorrect,
-        incorrectAnswers: totalQuestions - finalCorrect,
-        score: finalScore,
-        pairs_correct: finalCorrect,
-        attempts: totalQuestions,
-      });
-    } finally {
-      setSaving(false);
+  const handleSkipQuestion = () => {
+    if (phase !== "recall" || selectedAnswer !== null) return;
+    if (recallIndex >= TOTAL_QUESTIONS - 1) {
+      void finishLevel(correctCount);
+    } else {
+      setupRecallQuestion(recallIndex + 1, currentPairSet);
     }
+  };
+
+  const handleNextLevel = () => {
+    if (currentLevel < 5) {
+      initGame(currentLevel + 1);
+    }
+  };
+
+  const handlePlayAgain = () => {
+    initGame(currentLevel);
   };
 
   const currentPerson = currentPairSet[recallIndex];
 
+  const resultMetrics: MetricItem[] = [
+    { label: "Faces Identified", value: `${correctCount}/${TOTAL_QUESTIONS}`, color: "success" },
+    { label: "Associative Binding", value: `${lastScore}%`, color: "accent" },
+    { label: "Recognition", value: lastScore >= 70 ? "Accurate" : "Practicing", color: "default" },
+  ];
+
   return (
     <Dialog open onOpenChange={(open) => !open && close()}>
-      <DialogContent className="max-w-md w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 shadow-2xl">
-        <DialogHeader className="space-y-1 text-center">
-          <div className="w-12 h-12 rounded-2xl bg-indigo-100 dark:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300 flex items-center justify-center mx-auto mb-2">
-            <Users className="w-6 h-6" />
-          </div>
-          <DialogTitle className="text-xl font-bold text-slate-900 dark:text-white">
-            {t.faceNameTitle || "Face & Name Recall"}
-          </DialogTitle>
-          <DialogDescription className="text-xs text-slate-500 dark:text-slate-400">
-            {phase === "study"
-              ? (t.studyFaces || "Memorize each person's face and name before the timer runs out!")
-              : phase === "recall" || phase === "feedback"
-              ? (t.whoIsThis || "Who is this person? Tap their name.")
-              : (t.faceNameComplete || "Associative memory exercise complete.")}
-          </DialogDescription>
-        </DialogHeader>
+      <DialogContent className="game-dialog advanced-game max-w-lg bg-[#fffdf9] border-2 border-[#ded9d0] rounded-3xl p-5 sm:p-7 shadow-2xl text-[#111827] max-h-[92vh] overflow-y-auto">
+        <GameHeader
+          title="Face & Name"
+          icon="👥"
+          currentLevel={currentLevel}
+          maxLevel={5}
+          questionIndex={recallIndex}
+          totalQuestions={TOTAL_QUESTIONS}
+          phase={phase}
+          onSelectLevel={initGame}
+          onExit={close}
+          customSubtitle={`Associative Memory & Person Recognition · Level ${currentLevel}`}
+        />
 
-        {/* Phase: Study */}
         {phase === "study" && (
-          <div className="space-y-6 my-4">
-            <div className="flex items-center justify-between text-xs font-semibold text-slate-500">
-              <span className="flex items-center gap-1.5 text-amber-600 font-bold">
-                <Clock className="w-4 h-4 animate-spin" /> {studyTimer}s remaining
+          <div className="space-y-4 py-2 text-center animate-in fade-in duration-200">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold text-[#5c52e8] uppercase">
+                Memorize People & Names
               </span>
-              <span>{currentPairSet.length} people to memorize</span>
+              <span className="px-3 py-1 bg-[#ebe9ff] text-[#5c52e8] text-xs font-bold rounded-xl border border-[#ded9d0]">
+                {studyTimer}s remaining
+              </span>
             </div>
-            <Progress value={(studyTimer / 8) * 100} className="h-2 bg-slate-100 dark:bg-slate-800" />
 
-            <div className={`grid ${pairCount > 3 ? "grid-cols-2" : "grid-cols-3"} gap-3 pt-2`}>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 max-w-md mx-auto">
               {currentPairSet.map((person) => (
                 <div
                   key={person.id}
-                  className={`p-4 rounded-2xl border border-slate-200 dark:border-slate-800 text-center ${person.bg} shadow-sm`}
+                  className="p-3 bg-[#f8f6f0] border-2 border-[#ded9d0] rounded-2xl text-center space-y-1"
                 >
-                  <div className="text-5xl mb-2 select-none">{person.avatar}</div>
-                  <div className="font-extrabold text-base text-slate-900 dark:text-white">{person.name}</div>
-                  <div className="text-xs text-slate-500 font-medium">{person.relation}</div>
+                  <div className="text-4xl">{person.avatar}</div>
+                  <div className="text-xs font-bold text-[#111827]">{person.name}</div>
+                  <div className="text-[10px] text-[#666778]">{person.relation}</div>
                 </div>
               ))}
             </div>
 
             <button
+              type="button"
               onClick={() => {
-                setStudyTimer(0);
+                if (timerRef.current) clearInterval(timerRef.current);
+                setupRecallQuestion(0, currentPairSet);
               }}
-              className="w-full py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition"
+              className="py-2.5 px-6 rounded-2xl bg-[#5c52e8] hover:bg-[#483fd4] text-white font-bold text-xs shadow-md transition"
             >
-              {t.readyNow || "I'm ready now →"}
+              I'm Ready Now &rarr;
             </button>
           </div>
         )}
 
-        {/* Phase: Recall & Feedback */}
-        {(phase === "recall" || phase === "feedback") && currentPerson && (
-          <div className="space-y-6 my-4 text-center">
-            <div className="flex justify-between items-center text-xs text-slate-500 font-semibold">
-              <span>Person {recallIndex + 1} of {currentPairSet.length}</span>
-              <span>Score: {correctCount} correct</span>
-            </div>
-            <Progress value={((recallIndex + 1) / currentPairSet.length) * 100} className="h-2" />
-
-            {/* Target Face */}
-            <div className="py-2">
-              <div
-                className={`w-28 h-28 mx-auto rounded-3xl flex items-center justify-center text-6xl shadow-md border border-slate-200 dark:border-slate-700 ${currentPerson.bg}`}
-              >
-                {currentPerson.avatar}
-              </div>
-              <div className="text-xs text-slate-400 mt-2 font-medium">Relation: {currentPerson.relation}</div>
+        {phase === "recall" && currentPerson && (
+          <div className="space-y-4 py-2 text-center animate-in fade-in duration-200">
+            <div className="w-28 h-28 mx-auto rounded-3xl bg-[#f8f6f0] border-2 border-[#ded9d0] flex items-center justify-center text-6xl shadow-xs select-none">
+              {currentPerson.avatar}
             </div>
 
-            {/* Multiple Choice Names */}
-            <div className="grid grid-cols-2 gap-2.5">
-              {options.map((opt) => {
-                const isSelected = selectedAnswer === opt;
-                const isTarget = opt === currentPerson.name;
-                let btnClass = "bg-slate-50 dark:bg-slate-800/80 border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100 hover:border-indigo-400";
+            <div>
+              <span className="text-xs font-bold text-[#5c52e8] uppercase block">
+                Relation: {currentPerson.relation}
+              </span>
+              <h4 className="text-base font-bold text-[#111827] mt-1">
+                What is this person's name?
+              </h4>
+            </div>
 
-                if (phase === "feedback") {
-                  if (isTarget) {
-                    btnClass = "bg-emerald-50 border-emerald-500 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 font-bold ring-2 ring-emerald-400";
-                  } else if (isSelected && !isCorrect) {
-                    btnClass = "bg-rose-50 border-rose-500 text-rose-800 dark:bg-rose-950 dark:text-rose-300";
-                  }
-                }
-
+            <div className="grid grid-cols-2 gap-2.5 max-w-sm mx-auto">
+              {options.map((optName) => {
+                const isSelected = selectedAnswer === optName;
+                const isTarget = optName === currentPerson.name;
                 return (
                   <button
-                    key={opt}
+                    key={optName}
                     type="button"
-                    disabled={phase === "feedback"}
-                    onClick={() => handleSelectName(opt)}
-                    className={`py-3.5 px-4 rounded-2xl border text-sm font-semibold transition-all shadow-sm ${btnClass}`}
+                    onClick={() => handleSelectName(optName)}
+                    className={`p-3.5 rounded-2xl border-2 font-bold text-sm transition shadow-xs active:scale-95 ${
+                      isSelected
+                        ? isTarget
+                          ? "bg-[#eff8f4] border-[#0d6f65] text-[#0d6f65]"
+                          : "bg-[#fff1f2] border-[#cb4a33] text-[#cb4a33]"
+                        : "bg-[#f8f6f0] border-[#ded9d0] hover:border-[#5c52e8] hover:bg-[#ebe9ff] text-[#111827]"
+                    }`}
                   >
-                    {opt}
+                    {optName}
                   </button>
                 );
               })}
             </div>
+
+            <div className="pt-1">
+              <button
+                type="button"
+                onClick={handleSkipQuestion}
+                className="text-xs text-[#666778] hover:text-[#111827] underline transition"
+              >
+                Can't remember? Skip person &rarr;
+              </button>
+            </div>
           </div>
         )}
 
-        {/* Phase: Results */}
-        {phase === "result" && (
-          <div className="py-6 text-center space-y-4">
-            <div className="w-16 h-16 rounded-3xl bg-indigo-100 dark:bg-indigo-900 text-indigo-700 dark:text-indigo-300 flex items-center justify-center mx-auto">
-              <Sparkles className="w-8 h-8" />
-            </div>
-            <h3 className="text-2xl font-bold text-slate-900 dark:text-white">
-              {t.memoryBravo || "Memory Recall Complete!"}
-            </h3>
-            <p className="text-sm text-slate-600 dark:text-slate-400">
-              You recognized {correctCount} out of {totalQuestions} faces and names accurately.
-            </p>
-
-            <div className="p-4 bg-slate-50 dark:bg-slate-800/50 rounded-2xl flex justify-around text-center text-sm font-semibold">
-              <div>
-                <div className="text-xs text-slate-400">Accuracy</div>
-                <div className="text-lg text-indigo-600 font-black">
-                  {Math.round((correctCount / totalQuestions) * 100)}%
-                </div>
-              </div>
-              <div>
-                <div className="text-xs text-slate-400">Score</div>
-                <div className="text-lg text-slate-800 dark:text-slate-200 font-black">
-                  {Math.round((correctCount / totalQuestions) * 100)}/100
-                </div>
-              </div>
-            </div>
-
-            <button
-              onClick={close}
-              disabled={saving}
-              className="w-full py-3.5 rounded-2xl bg-indigo-700 hover:bg-indigo-800 text-white font-bold shadow-lg transition-all"
-            >
-              {saving ? "Saving..." : (t.continue || "Continue")}
-            </button>
-          </div>
+        {(phase === "levelComplete" || phase === "gameComplete") && (
+          <GameCompletionModal
+            level={currentLevel}
+            maxLevel={5}
+            score={lastScore}
+            accuracy={lastScore}
+            performanceText="Associative face recognition complete! Social recall active."
+            condition="dementia"
+            metrics={resultMetrics}
+            saveStatus={saveStatus}
+            onNextLevel={handleNextLevel}
+            onPlayAgain={handlePlayAgain}
+            onFinish={close}
+          />
         )}
       </DialogContent>
     </Dialog>

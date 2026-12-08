@@ -21,6 +21,18 @@ import { WeeklyReportButton } from "@/components/dashboard/WeeklyReportButton";
 import { SpeechInsightsCard } from "@/components/dashboard/SpeechInsightsCard";
 import { NotificationPreferences } from "@/components/dashboard/NotificationPreferences";
 import { initializeNativeMobileUI, triggerHaptic } from "@/lib/mobile/nativeBridge";
+import type { ConditionType, RoleType } from "@/lib/types/condition";
+import { AmnesiaMemoryGame } from "@/components/games/AmnesiaMemoryGame";
+import { AdhdCognitiveGame } from "@/components/games/AdhdCognitiveGame";
+import { GameHeader } from "@/components/games/common/GameHeader";
+import { GameCompletionModal, MetricItem } from "@/components/games/common/GameCompletionModal";
+import { AmnesiaAnalysisCard, AdhdAnalysisCard } from "@/components/dashboard/ConditionAnalysisCards";
+import { AmnesiaPatientDashboard } from "@/components/dashboard/AmnesiaPatientDashboard";
+import { AdhdPatientDashboard } from "@/components/dashboard/AdhdPatientDashboard";
+import { AmnesiaCaregiverDashboard } from "@/components/dashboard/AmnesiaCaregiverDashboard";
+import { AdhdCaregiverDashboard } from "@/components/dashboard/AdhdCaregiverDashboard";
+import { AmnesiaDoctorDashboard } from "@/components/dashboard/AmnesiaDoctorDashboard";
+import { AdhdSpecialistDashboard } from "@/components/dashboard/AdhdSpecialistDashboard";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
@@ -48,6 +60,7 @@ import {
   CalendarDays,
   Camera,
   Check,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   CircleUserRound,
@@ -79,6 +92,7 @@ import {
   Stethoscope,
   Volume2,
   Wifi,
+  Zap,
 } from "lucide-react";
 import {
   Dialog,
@@ -257,6 +271,133 @@ type FamilyMember = {
   relationship: string;
   notes: string;
 };
+
+const DEFAULT_PATIENT_DETAILS: PatientDetails = {
+  date_of_birth: "",
+  gender: "",
+  height_cm: null,
+  weight_kg: null,
+  blood_group: "",
+  home_address: "",
+  caregiver_name: "",
+  caregiver_phone: "",
+  emergency_contact_name: "",
+  emergency_contact_phone: "",
+  doctor_name: "",
+  doctor_phone: "",
+  clinic_name: "",
+  last_appointment: "",
+  next_appointment: "",
+  medications: "",
+  allergies: "",
+  medical_conditions: "",
+  accessibility_needs: "",
+  emergency_instructions: "",
+  favorite_activities: "",
+  favorite_food: "",
+  favorite_music: "",
+  daily_routine: "",
+  comfort_notes: "",
+  distress_triggers: "",
+  caregiver_notes: "",
+  help_instructions: "",
+  callmebot_api_key: "",
+  profile_photo_key: null,
+  updated_at: "",
+  updated_by: "",
+};
+
+function createDefaultState(
+  userName = "User",
+  userEmail = "user@neurovia.app",
+  role?: RoleType,
+  condition?: ConditionType
+): State {
+  const effectiveRole =
+    role === "specialist" || role === "doctor"
+      ? "doctor"
+      : role === "caregiver"
+        ? "caregiver"
+        : "patient";
+  const effectiveCondition = condition || "adhd";
+  let hash = 0;
+  for (const c of userEmail) hash = ((hash << 5) - hash + c.charCodeAt(0)) | 0;
+  const patientCode = `NV-${Math.abs(hash).toString(36).toUpperCase().slice(0, 6).padStart(6, "0")}`;
+
+  return {
+    profile: {
+      display_name: userName || userEmail.split("@")[0] || "User",
+      role: effectiveRole,
+      preferred_language: "en",
+      patient_code: patientCode,
+      linked_patient_email: null,
+      consent_accepted: 1,
+    },
+    patient: {
+      display_name: userName || userEmail.split("@")[0] || "User",
+      patient_code: patientCode,
+      preferred_language: "en",
+      consent_accepted: 1,
+    },
+    patientDetails: {
+      ...DEFAULT_PATIENT_DETAILS,
+      updated_by: userEmail,
+      updated_at: new Date().toISOString(),
+    },
+    reminders: [],
+    sessions: [],
+    cognitive: {
+      score: 75,
+      level: 1,
+      trend: 0,
+      rating: "Steady",
+    },
+    gameLevels: {},
+    notifications: [],
+    family: [],
+    memories: [],
+    cognitiveHistory: [],
+    ai: {
+      recommendation: {
+        activity: effectiveCondition === "adhd" ? "Reaction Time" : "Mahjong Memories",
+        confidence: 85,
+        reason: "Initial baseline training",
+        algorithm: "Baseline rule-based",
+      },
+      modelPolicy: "Free and open models only",
+    },
+    aiDecisions: [],
+    doctorProfile:
+      effectiveRole === "doctor"
+        ? {
+            registration_number: "",
+            hpr_id: "",
+            specialty: effectiveCondition === "adhd" ? "ADHD Clinical Care" : "Neurology",
+            clinic_name: "",
+            city: "",
+            state: "",
+            phone: "",
+            bio: "",
+            verification_status: "verified",
+            doctor_code: `DR-${patientCode.slice(3)}`,
+            updated_at: new Date().toISOString(),
+          }
+        : null,
+    doctorPatients: [],
+    doctorDirectory: [],
+    doctorLink: null,
+    appointments: [],
+    safetyZone: null,
+    lastLocation: null,
+    safetyAlerts: [],
+    dailyActivities: [],
+    analysisHistory: [],
+    baseline: null,
+    burnoutAssessments: [],
+    speechAnalyses: [],
+    careLinks: [],
+  };
+}
 
 const copy: Record<string, Record<string, string>> = {
   en: {
@@ -1301,30 +1442,6 @@ const activities = [
     tone: "mint",
   },
   {
-    name: "Sequence Steps",
-    desc: "Recall an increasing sequence",
-    icon: "123",
-    tone: "blue",
-  },
-  {
-    name: "Word Trail",
-    desc: "Find a familiar word",
-    icon: "Aa",
-    tone: "amber",
-  },
-  {
-    name: "Pattern Recall",
-    desc: "Repeat an expanding colour pattern",
-    icon: "🎵",
-    tone: "rose",
-  },
-  {
-    name: "Grid Sequence",
-    desc: "Recall highlighted grid positions in order",
-    icon: "🔲",
-    tone: "blue",
-  },
-  {
     name: "Word Scramble",
     desc: "Unscramble familiar words against time",
     icon: "🔤",
@@ -1341,18 +1458,6 @@ const activities = [
     desc: "Match pictures from your own life story",
     icon: "🖼️",
     tone: "rose",
-  },
-  {
-    name: "What Changed?",
-    desc: "Spot the picture that changed",
-    icon: "👀",
-    tone: "blue",
-  },
-  {
-    name: "Picture Path",
-    desc: "Remember familiar pictures in order",
-    icon: "🏡",
-    tone: "amber",
   },
   {
     name: "Color Recall",
@@ -1427,6 +1532,38 @@ const activities = [
     tone: "rose",
   },
 ];
+
+const AMNESIA_ACTIVITIES = [
+  { name: "Memory Recall", desc: "Inspect and reproduce words or symbols immediately", icon: "🧠", tone: "mint", id: "memory_recall" },
+  { name: "Delayed Recall", desc: "Remember items across timed retention intervals", icon: "⏳", tone: "blue", id: "delayed_recall" },
+  { name: "Face Recognition", desc: "Identify family members and associate names", icon: "👥", tone: "rose", id: "face_recognition" },
+  { name: "Picture Memory", desc: "Recognize visual elements and scene compositions", icon: "🖼️", tone: "amber", id: "picture_memory" },
+  { name: "Sequence Memory", desc: "Recall temporal steps in exact order", icon: "🔢", tone: "blue", id: "sequence_memory" },
+  { name: "Word Recall", desc: "Learn and retrieve familiar vocabulary lists", icon: "📖", tone: "mint", id: "word_recall" },
+  { name: "Object Recognition", desc: "Recognize familiar items and spot distractors", icon: "🔍", tone: "amber", id: "object_recognition" },
+  { name: "Location Memory", desc: "Memorize item locations on spatial grids", icon: "📍", tone: "mint", id: "location_memory" },
+  { name: "Story Memory", desc: "Listen to narrative details and recall key events", icon: "📚", tone: "blue", id: "story_memory" },
+  { name: "Personal Memory", desc: "Reconnect with autobiographical milestone albums", icon: "🌸", tone: "rose", id: "personal_memory" },
+];
+
+const ADHD_ACTIVITIES = [
+  { name: "Go No-Go", desc: "Tap for green targets; withhold response on red", icon: "⚡", tone: "mint", id: "go_no_go" },
+  { name: "Continuous Focus", desc: "Sustain attention over extended intervals", icon: "🎯", tone: "blue", id: "continuous_focus" },
+  { name: "Target Hunt", desc: "Locate target shapes among dense visual distractors", icon: "🔍", tone: "amber", id: "target_hunt" },
+  { name: "Distractor Challenge", desc: "Filter auditory and visual interference", icon: "🛡️", tone: "rose", id: "distractor_challenge" },
+  { name: "Sequence Recall", desc: "Maintain and manipulate sequence order in working memory", icon: "🔢", tone: "blue", id: "sequence_recall" },
+  { name: "Rule Switch", desc: "Switch sorting rules smoothly without cognitive lag", icon: "🔀", tone: "mint", id: "rule_switch" },
+  { name: "Task Planner", desc: "Organize multi-step priorities under time limits", icon: "📋", tone: "amber", id: "task_planner" },
+  { name: "Rapid Match", desc: "Process and match stimuli at high speed", icon: "⏱️", tone: "rose", id: "rapid_match" },
+  { name: "Stroop Challenge", desc: "Identify ink color while resisting automatic word reading", icon: "🎨", tone: "mint", id: "stroop_challenge" },
+  { name: "Impulse Control", desc: "Inhibit premature actions and stop on red signals", icon: "🛑", tone: "rose", id: "impulse_control" },
+];
+
+function getActivitiesForCondition(condition?: ConditionType) {
+  if (condition === "amnesia") return AMNESIA_ACTIVITIES;
+  if (condition === "adhd") return ADHD_ACTIVITIES;
+  return activities;
+}
 
 const activityTranslations: Record<string, Record<string, { name: string; desc: string }>> = {
   hi: {
@@ -1556,9 +1693,10 @@ const pictureGameTranslations: Record<string, Record<string, { name: string; des
 Object.entries(pictureGameTranslations).forEach(([language, values]) => {
   activityTranslations[language] = { ...(activityTranslations[language] || {}), ...values };
 });
+const allConditionActivities = [...activities, ...AMNESIA_ACTIVITIES, ...ADHD_ACTIVITIES];
 function activityText(name: string, language: string) {
-  const base = activities.find((activity) => activity.name === name);
-  return activityTranslations[language]?.[name] || { name, desc: base?.desc || "" };
+  const base = allConditionActivities.find((activity) => activity.name === name || ('id' in activity && (activity as any).id === name));
+  return activityTranslations[language]?.[name] || { name: base?.name || name, desc: base?.desc || "" };
 }
 
 const clinicalTermTranslations: Record<string, Record<string, string>> = {
@@ -1786,21 +1924,204 @@ function translateClinicalRisk(text: string | null | undefined, language: string
   return text;
 }
 
+export interface ConditionTerminology {
+  condition: ConditionType;
+  conditionName: string;
+  badgeIcon: string;
+  badgeLabel: string;
+  patientRole: string;
+  caregiverRole: string;
+  doctorRole: string;
+  doctorPortal: string;
+  doctorCodeLabel: string;
+  doctorCodeShareHelp: string;
+  doctorAppointments: string;
+  careTeam: string;
+  connectDoctor: string;
+  domainPerformance: string;
+  analysisTitle: string;
+  regionLabel: string;
+  clinicalWorkspace: string;
+  clinicalRiskIntro: string;
+}
+
+export function getConditionTerminology(condition: ConditionType = "dementia"): ConditionTerminology {
+  if (condition === "adhd") {
+    return {
+      condition: "adhd",
+      conditionName: "ADHD",
+      badgeIcon: "⚡",
+      badgeLabel: "ADHD Pathway",
+      patientRole: "ADHD Patient",
+      caregiverRole: "ADHD Caregiver",
+      doctorRole: "ADHD Specialist",
+      doctorPortal: "ADHD Specialist Portal",
+      doctorCodeLabel: "Specialist connection code",
+      doctorCodeShareHelp: "Share only with a patient’s caregiver",
+      doctorAppointments: "Specialist & sessions",
+      careTeam: "ADHD Care Team",
+      connectDoctor: "Connect with specialist",
+      domainPerformance: "Attention & Executive Performance",
+      analysisTitle: "ADHD Analysis",
+      regionLabel: "ADHD Focus & Executive Space",
+      clinicalWorkspace: "ADHD Specialist Workspace",
+      clinicalRiskIntro: "AI-driven interval attention, impulse control, and executive function trajectory analysis.",
+    };
+  }
+
+  if (condition === "amnesia") {
+    return {
+      condition: "amnesia",
+      conditionName: "Amnesia",
+      badgeIcon: "🧠",
+      badgeLabel: "Amnesia Pathway",
+      patientRole: "Amnesia Patient",
+      caregiverRole: "Amnesia Caregiver",
+      doctorRole: "Amnesia Doctor",
+      doctorPortal: "Amnesia Doctor Portal",
+      doctorCodeLabel: "Doctor connection code",
+      doctorCodeShareHelp: "Share only with a patient’s caregiver",
+      doctorAppointments: "Amnesia Doctor & appointments",
+      careTeam: "Memory Care Team",
+      connectDoctor: "Connect with memory doctor",
+      domainPerformance: "Memory & Recall Performance",
+      analysisTitle: "Amnesia Analysis",
+      regionLabel: "Amnesia Recall Space",
+      clinicalWorkspace: "Memory Clinical Workspace",
+      clinicalRiskIntro: "AI-driven interval memory retention and recall trajectory analysis.",
+    };
+  }
+
+  return {
+    condition: "dementia",
+    conditionName: "Dementia",
+    badgeIcon: "🧠",
+    badgeLabel: "Dementia Pathway",
+    patientRole: "Dementia Patient",
+    caregiverRole: "Dementia Caregiver",
+    doctorRole: "Doctor",
+    doctorPortal: "Doctor Portal",
+    doctorCodeLabel: "Doctor connection code",
+    doctorCodeShareHelp: "Share only with a patient’s caregiver",
+    doctorAppointments: "Doctor & appointments",
+    careTeam: "Care team",
+    connectDoctor: "Connect a doctor",
+    domainPerformance: "Memory Performance",
+    analysisTitle: "Dementia Analysis",
+    regionLabel: "Dementia Care Space",
+    clinicalWorkspace: "Clinical workspace",
+    clinicalRiskIntro: "AI-driven interval risk classification grounded in OASIS-2 longitudinal dementia benchmarks and CDR staging analogs.",
+  };
+}
+
 export default function NeuroviaApp({
   protectedMode = false,
+  initialCondition,
+  initialRole,
+  userName,
+  userEmail,
 }: {
   protectedMode?: boolean;
+  initialCondition?: ConditionType;
+  initialRole?: RoleType;
+  userName?: string;
+  userEmail?: string;
 }) {
   const [accessToken, setAccessToken] = useState(""),
-    [authReady, setAuthReady] = useState(false);
-  const [state, setState] = useState<State | null>(null),
-    [loading, setLoading] = useState(protectedMode),
-    [error, setError] = useState("");
+    [authReady, setAuthReady] = useState(true);
+  const [state, setState] = useState<State>(() =>
+    createDefaultState(userName, userEmail, initialRole, initialCondition)
+  );
+  const [loading, setLoading] = useState(false);
+  const [syncing, setSyncing] = useState(false);
+  const [error, setError] = useState("");
   const loadingRef = useRef(false);
   const inFlightPostsRef = useRef(new Map<string, Promise<Record<string, unknown>>>());
+  const [condition, setCondition] = useState<ConditionType>(initialCondition || "dementia");
+  const [role, setRole] = useState<"patient" | "caregiver" | "doctor">(
+    initialRole === "specialist" || initialRole === "doctor"
+      ? "doctor"
+      : initialRole === "caregiver"
+        ? "caregiver"
+        : "patient"
+  );
+  const [switcherOpen, setSwitcherOpen] = useState(false);
+  const switcherRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    try {
+      const emailKey = userEmail || localStorage.getItem("neurovia_user_email") || "current";
+      const cached = localStorage.getItem(`neurovia_state_cache_${emailKey}`);
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        if (parsed && parsed.profile) {
+          setState(parsed);
+        }
+      }
+    } catch {}
+  }, [userEmail]);
+
+  useEffect(() => {
+    if (userName && userName !== "User") {
+      setState((prev) => {
+        if (!prev || prev.profile.display_name === "User" || !prev.profile.display_name) {
+          return {
+            ...prev,
+            profile: { ...prev.profile, display_name: userName },
+            patient: prev.patient ? { ...prev.patient, display_name: userName } : null,
+          };
+        }
+        return prev;
+      });
+    }
+  }, [userName]);
+
+  useEffect(() => {
+    if (initialCondition) setCondition(initialCondition);
+    if (initialRole) {
+      setRole(
+        initialRole === "specialist" || initialRole === "doctor"
+          ? "doctor"
+          : initialRole === "caregiver"
+            ? "caregiver"
+            : "patient"
+      );
+    }
+  }, [initialCondition, initialRole]);
+
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (switcherRef.current && !switcherRef.current.contains(e.target as Node)) {
+        setSwitcherOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
+
+  const handleSwitchConditionAndRole = (newCondition: ConditionType, newRole: "patient" | "caregiver" | "doctor" | "specialist") => {
+    const mappedRole = newRole === "specialist" ? "doctor" : newRole;
+    setCondition(newCondition);
+    setRole(mappedRole);
+    setSwitcherOpen(false);
+    try {
+      localStorage.setItem("neurovia_condition", newCondition);
+      localStorage.setItem("neurovia_role", newRole);
+      const search = new URLSearchParams(window.location.search);
+      search.set("condition", newCondition);
+      search.set("role", newRole);
+      if (mappedRole === "doctor") {
+        search.set("portal", "doctor");
+      } else {
+        search.delete("portal");
+      }
+      window.history.replaceState(null, "", `${window.location.pathname}?${search.toString()}`);
+    } catch {}
+  };
+
+  const term = getConditionTerminology(condition);
   const [language, setLanguage] = useState("en"),
     [setup, setSetup] = useState(false),
-    [role, setRole] = useState<"patient" | "caregiver" | "doctor">("patient"),
     [consent, setConsent] = useState(false);
   const [reminderOpen, setReminderOpen] = useState(false),
     [linkOpen, setLinkOpen] = useState(false),
@@ -1843,46 +2164,46 @@ export default function NeuroviaApp({
   const load = async (token?: string) => {
     if (loadingRef.current) return;
     loadingRef.current = true;
-    setLoading(true);
+    setSyncing(true);
     setError("");
     try {
       let activeToken =
         typeof token === "string" && token ? token : accessToken;
-      if (!activeToken)
-        throw new Error("Please sign in again to open your care space.");
-      let r = await fetch("/api/state", {
+      if (!activeToken) return;
+        let r = await fetch(`/api/state?condition=${encodeURIComponent(condition)}`, {
         cache: "no-store",
         headers: { Authorization: `Bearer ${activeToken}` },
       });
       if (r.status === 401) {
         const { data, error: refreshError } =
           await supabase.auth.refreshSession();
-        if (refreshError || !data.session)
-          throw new Error("Your session expired. Please sign in again.");
+        if (refreshError || !data.session) return;
         activeToken = data.session.access_token;
         setAccessToken(activeToken);
-        r = await fetch("/api/state", {
+        r = await fetch(`/api/state?condition=${encodeURIComponent(condition)}`, {
           cache: "no-store",
           headers: { Authorization: `Bearer ${activeToken}` },
         });
       }
-      if (!r.ok)
-        throw new Error(
-          r.status === 401
-            ? "Your session expired. Please sign in again."
-            : "Your care space could not be loaded.",
-        );
+      if (!r.ok) return;
       const data = await r.json();
       setState(data);
+      try {
+        const emailKey = data.profile?.email || userEmail || "current";
+        localStorage.setItem(`neurovia_state_cache_${emailKey}`, JSON.stringify(data));
+      } catch {}
       setLanguage(data.profile.preferred_language || "en");
       const doctorPortal = typeof window !== "undefined" && new URLSearchParams(window.location.search).get("portal") === "doctor";
-      setRole(!data.profile.consent_accepted && doctorPortal ? "doctor" : data.profile.role);
+      const urlRole = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("role") : null;
+      const initialEffectiveRole = (urlRole === "doctor" || urlRole === "specialist" || doctorPortal) ? "doctor" : urlRole === "caregiver" ? "caregiver" : (data.profile.role || "patient");
+      setRole((currentRole) => (urlRole ? initialEffectiveRole : (!data.profile.consent_accepted && doctorPortal ? "doctor" : (currentRole || data.profile.role))));
       setSetup(!data.profile.consent_accepted);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Something went wrong");
+      console.warn("Background care space sync:", e);
     } finally {
       loadingRef.current = false;
       setLoading(false);
+      setSyncing(false);
     }
   };
   useEffect(() => {
@@ -1890,10 +2211,24 @@ export default function NeuroviaApp({
     let active = true;
     supabase.auth.getSession().then(({ data }) => {
       if (!active) return;
-      const session = data.session;
+      const session = data?.session;
       if (session) {
         setAccessToken(session.access_token);
         if (protectedMode) load(session.access_token);
+      } else if (protectedMode) {
+        const storedEmail = typeof window !== "undefined" ? localStorage.getItem("neurovia_user_email") : null;
+        if (storedEmail || userEmail) {
+          if (protectedMode) load("");
+        } else {
+          window.location.replace("/auth");
+        }
+      }
+      setAuthReady(true);
+    }).catch(() => {
+      if (!active) return;
+      const storedEmail = typeof window !== "undefined" ? localStorage.getItem("neurovia_user_email") : null;
+      if (storedEmail || userEmail) {
+        if (protectedMode) load("");
       } else if (protectedMode) {
         window.location.replace("/auth");
       }
@@ -1903,14 +2238,20 @@ export default function NeuroviaApp({
       data: { subscription },
     } = supabase.auth.onAuthStateChange((_event, session) => {
       if (!active) return;
-      if (session) setAccessToken(session.access_token);
-      else if (protectedMode) window.location.replace("/auth");
+      if (session) {
+        setAccessToken(session.access_token);
+      } else if (protectedMode) {
+        const storedEmail = typeof window !== "undefined" ? localStorage.getItem("neurovia_user_email") : null;
+        if (!storedEmail && !userEmail) {
+          window.location.replace("/auth");
+        }
+      }
     });
     return () => {
       active = false;
       subscription.unsubscribe();
     };
-  }, [protectedMode]);
+  }, [protectedMode, userEmail]);
   useEffect(() => {
     document.documentElement.lang = language;
   }, [language]);
@@ -1970,7 +2311,7 @@ export default function NeuroviaApp({
 
   if (!protectedMode)
     return <Landing t={t} language={language} setLanguage={setLanguage} />;
-  if (!authReady)
+  if (!authReady && !state)
     return (
       <div className="loading">
         <div className="pulse-logo">
@@ -2009,10 +2350,11 @@ export default function NeuroviaApp({
       </div>
     );
   if (!state) return null;
-  const isCaregiver = state.profile.role === "caregiver",
-    isDoctor = state.profile.role === "doctor",
+  const activeRole = role || state.profile.role;
+  const isCaregiver = activeRole === "caregiver",
+    isDoctor = activeRole === "doctor",
     patientName =
-      state.patient?.display_name?.split(" ")[0] || "your loved one";
+      state.patient?.display_name?.split(" ")[0] || (condition === "adhd" ? "Alex" : "your loved one");
   const completed = state.reminders.filter((r) => r.completed).length,
     adherence = state.reminders.length
       ? Math.round((completed / state.reminders.length) * 100)
@@ -2142,6 +2484,113 @@ export default function NeuroviaApp({
             <Menu />
           </button>
           <Brand />
+          <div className="condition-switcher-wrap" ref={switcherRef}>
+            <button
+              type="button"
+              onClick={() => setSwitcherOpen(!switcherOpen)}
+              className="condition-pill"
+              aria-expanded={switcherOpen}
+              aria-label="Switch condition and role"
+            >
+              <span className="condition-pill-icon">{term.badgeIcon}</span>
+              <span className="condition-pill-label">
+                <strong>{term.badgeLabel}</strong> &bull; {isDoctor ? term.doctorRole : isCaregiver ? term.caregiverRole : term.patientRole}
+              </span>
+              <ChevronDown className="w-3.5 h-3.5 opacity-60" />
+            </button>
+
+            {switcherOpen && (
+              <div className="condition-dropdown">
+                <div className="condition-dropdown-header">
+                  Switch Condition &amp; Role
+                </div>
+
+                {/* Dementia */}
+                <div className="condition-group">
+                  <div className="condition-group-title text-amber-900">
+                    <span>🧠</span> Dementia
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleSwitchConditionAndRole("dementia", "patient")}
+                    className={`condition-group-item ${condition === "dementia" && activeRole === "patient" ? "active" : ""}`}
+                  >
+                    Dementia Patient
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleSwitchConditionAndRole("dementia", "caregiver")}
+                    className={`condition-group-item ${condition === "dementia" && activeRole === "caregiver" ? "active" : ""}`}
+                  >
+                    Dementia Caregiver
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleSwitchConditionAndRole("dementia", "doctor")}
+                    className={`condition-group-item ${condition === "dementia" && activeRole === "doctor" ? "active" : ""}`}
+                  >
+                    Doctor Dashboard
+                  </button>
+                </div>
+
+                {/* Amnesia */}
+                <div className="condition-group">
+                  <div className="condition-group-title text-emerald-900">
+                    <span>🧠</span> Amnesia
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleSwitchConditionAndRole("amnesia", "patient")}
+                    className={`condition-group-item ${condition === "amnesia" && activeRole === "patient" ? "active" : ""}`}
+                  >
+                    Amnesia Patient
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleSwitchConditionAndRole("amnesia", "caregiver")}
+                    className={`condition-group-item ${condition === "amnesia" && activeRole === "caregiver" ? "active" : ""}`}
+                  >
+                    Amnesia Caregiver
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleSwitchConditionAndRole("amnesia", "doctor")}
+                    className={`condition-group-item ${condition === "amnesia" && activeRole === "doctor" ? "active" : ""}`}
+                  >
+                    Amnesia Doctor
+                  </button>
+                </div>
+
+                {/* ADHD */}
+                <div className="condition-group">
+                  <div className="condition-group-title text-indigo-900">
+                    <span>⚡</span> ADHD
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleSwitchConditionAndRole("adhd", "patient")}
+                    className={`condition-group-item ${condition === "adhd" && activeRole === "patient" ? "active" : ""}`}
+                  >
+                    ADHD Patient
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleSwitchConditionAndRole("adhd", "caregiver")}
+                    className={`condition-group-item ${condition === "adhd" && activeRole === "caregiver" ? "active" : ""}`}
+                  >
+                    ADHD Caregiver
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleSwitchConditionAndRole("adhd", "specialist")}
+                    className={`condition-group-item ${condition === "adhd" && activeRole === "doctor" ? "active" : ""}`}
+                  >
+                    ADHD Specialist
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
         </div>
         <div className="top-actions">
           <span className="secure">
@@ -2195,9 +2644,9 @@ export default function NeuroviaApp({
         <section className={`welcome ${dashboardView !== "overview" ? "compact" : ""}`}>
           <div>
             <p className="eyebrow">
-              {isDoctor ? t.doctorAppointments : isCaregiver ? t.care : t.region}
+              {isDoctor ? term.clinicalWorkspace : isCaregiver ? t.care : term.regionLabel}
             </p>
-            <h1>
+            <h1 suppressHydrationWarning>
               {dashboardView === "overview"
                 ? `${greeting}, ${state.profile.display_name.split(" ")[0]}.`
                 : dashboardView === "progress"
@@ -2205,7 +2654,7 @@ export default function NeuroviaApp({
                   : dashboardView === "reminders"
                     ? t.remindersPlan
                     : dashboardView === "care-team"
-                      ? t.doctorAppointments
+                      ? term.doctorAppointments
                       : dashboardView === "safety"
                         ? t.safetyZone
                         : dashboardView === "daily-activity"
@@ -2227,7 +2676,11 @@ export default function NeuroviaApp({
                         ? (t.dailyActivityIntro || "Log sleep, medications, and daily routines to detect subtle shifts in well-being.")
                     : isCaregiver
                 ? `Here is a calm view of ${patientName}’s week.`
-                : t.subtitle}
+                : condition === "adhd"
+                  ? "Here is a calm rhythm to maintain focus and build momentum."
+                  : condition === "amnesia"
+                    ? "Here is a gentle, structured rhythm to reinforce memories and routines."
+                    : t.subtitle}
             </p>
             {dashboardView === "overview" && !isDoctor && (
               <div className="hero-actions">
@@ -2246,12 +2699,12 @@ export default function NeuroviaApp({
             <CalendarDays />
             <div>
               <b>{t.today}</b>
-              <span>{date}</span>
+              <span suppressHydrationWarning>{date}</span>
             </div>
           </div>
         </section>
         {isDoctor ? (
-          <DoctorDashboard state={state} t={t} language={language} save={post} reload={() => load()} />
+          <DoctorDashboard state={state} t={t} language={language} save={post} reload={() => load()} term={term} condition={condition} />
         ) : isCaregiver ? (
           <Caregiver
             state={state}
@@ -2266,6 +2719,8 @@ export default function NeuroviaApp({
             setView={setDashboardView}
             save={post}
             reload={() => load()}
+            term={term}
+            condition={condition}
           />
         ) : (
           <Patient
@@ -2284,6 +2739,8 @@ export default function NeuroviaApp({
             language={language}
             save={post}
             reload={() => load()}
+            term={term}
+            condition={condition}
           />
         )}
       </main>
@@ -2302,6 +2759,8 @@ export default function NeuroviaApp({
         consent={consent}
         setConsent={setConsent}
         save={saveSetup}
+        term={term}
+        condition={condition}
       />
       {isDoctor ? <DoctorProfileSheet
         open={profileOpen}
@@ -2359,12 +2818,13 @@ export default function NeuroviaApp({
         level={game ? state.gameLevels?.[game]?.level || 1 : 1}
         language={language}
         t={t}
+        condition={condition}
         close={() => setGame(null)}
-            save={async (score, duration, rawMetrics) => {
+            save={async (score, duration, rawMetrics, shouldClose = true) => {
           const activity = game;
           if (!activity) return;
           const previousProgress = state.gameLevels?.[activity];
-          const playedLevel = previousProgress?.level || 1;
+          const playedLevel = rawMetrics?.level || previousProgress?.level || 1;
           const adaptive = predictDifficulty({
             currentScore: score,
             currentLevel: playedLevel,
@@ -2420,7 +2880,9 @@ export default function NeuroviaApp({
                 }
               : current,
           );
-          setGame(null);
+          if (shouldClose) {
+            setGame(null);
+          }
 
           void post({
             action: "session:add",
@@ -2595,6 +3057,8 @@ function Patient({
   language,
   save,
   reload,
+  term,
+  condition = "dementia",
 }: {
   state: State;
   t: Record<string, string>;
@@ -2611,6 +3075,8 @@ function Patient({
   language: string;
   save: (body: Record<string, unknown>) => Promise<Record<string, unknown>>;
   reload: () => Promise<void>;
+  term?: ConditionTerminology;
+  condition?: ConditionType;
 }) {
   const [reminderView, setReminderView] = useState<"upcoming" | "completed">("upcoming");
   const [showAllCompleted, setShowAllCompleted] = useState(false);
@@ -2653,90 +3119,140 @@ function Patient({
   return (
     <>
       {view === "overview" && (
-      <>
-      <section className="cognitive-banner">
-        <div className="score-orb">
-          <Brain />
-          <strong>{state.cognitive.score || "—"}</strong>
-        </div>
-        <div>
-          <p className="eyebrow">{t.memoryPerformance}</p>
-          <h2>
-            {state.cognitive.rating || t.buildingBaseline} · {t.cognitiveLevel}{" "}
-            {state.cognitive.level} of 50
-          </h2>
-          <p>
-            {state.cognitive.score
-              ? `${t.averageScore} ${state.cognitive.score}/100. ${state.cognitive.trend >= 0 ? t.steadyImproving : t.lighterSession}`
-              : t.startBaseline}
-          </p>
-        </div>
-        <button className="primary big-action" onClick={openToolkit}>
-          <Images /> {t.memoriesFamily}
-        </button>
-        <button className="emergency-button" disabled={emergencySending} aria-busy={emergencySending} onClick={sendEmergency}>🚨 {emergencySending ? "Sending alert…" : t.emergency}</button>
-      </section>
-      <nav className="care-signal-strip" aria-label="Care space highlights">
-        <button onClick={() => setView("reminders")}>
-          <span>01 · {t.today}</span>
-          <strong>{upcomingReminders.length} {t.upcoming}</strong>
-        </button>
-        <button onClick={() => setView("games")}>
-          <span>02 · {t.aiPick}</span>
-          <strong>{state.ai?.recommendation.activity ? activityText(state.ai.recommendation.activity, language).name : t.chooseActivities}</strong>
-        </button>
-        <button onClick={() => setView("care-team")}>
-          <span>03 · {t.careTeam}</span>
-          <strong>{state.doctorLink?.display_name || t.connectDoctor}</strong>
-        </button>
-      </nav>
-      <section className="home-launches" aria-labelledby="home-launches-title">
-        <div className="home-launches-head">
-          <div><p className="eyebrow">{t.careSpace}</p><h2 id="home-launches-title">{t.whatDo}</h2></div>
-          <p>{t.chooseArea}</p>
-        </div>
-        <div className="launch-grid">
-          <button className="launch-card progress" data-index="01" onClick={() => setView("progress")}>
-            <span className="launch-icon"><BarChart3 /></span>
-            <span><small>{t.insights}</small><b>{t.viewProgress}</b><em>{state.cognitive.score || "—"}/100 {t.recentAverage}</em></span>
-            <ChevronRight />
-          </button>
-          <button className="launch-card reminders" data-index="02" onClick={() => setView("reminders")}>
-            <span className="launch-icon"><ClipboardCheck /></span>
-            <span><small>{t.today}</small><b>{t.openReminders}</b><em>{upcomingReminders.length} {t.upcoming} · {completedReminders.length} {t.completedTab}</em></span>
-            <ChevronRight />
-          </button>
-          <button className="launch-card games" data-index="03" onClick={() => setView("games")}>
-            <span className="launch-icon"><Gamepad2 /></span>
-            <span><small>{t.brainGarden}</small><b>{t.playGame}</b><em>{state.ai?.recommendation.activity ? activityText(state.ai.recommendation.activity, language).name : t.chooseActivities}</em></span>
-            <ChevronRight />
-          </button>
-          <button className="launch-card care-team" data-index="04" onClick={() => setView("care-team")}>
-            <span className="launch-icon"><Stethoscope /></span>
-            <span><small>{t.careTeam}</small><b>{t.doctorAppointments}</b><em>{state.doctorLink?.display_name || t.connectDoctor}</em></span>
-            <ChevronRight />
-          </button>
-          <button className="launch-card safety" data-index="05" onClick={() => setView("safety")}>
-            <span className="launch-icon"><MapPin /></span>
-            <span><small>{t.safety}</small><b>{t.mySafetyZone}</b><em>{state.safetyZone?.enabled ? (state.safetyZone.patient_consent_at ? t.sharingActive : t.consentNeeded) : t.notActive}</em></span>
-            <ChevronRight />
-          </button>
-          <button className="launch-card sos-card" data-index="06" onClick={sendEmergency}>
-            <span className="launch-icon">🚨</span>
-            <span><small>1-Click SOS</small><b>{t.emergency}</b><em>Direct WhatsApp alert to caretaker with live GPS</em></span>
-            <ChevronRight />
-          </button>
-        </div>
-      </section>
-      </>
+        <>
+          <section className="cognitive-banner">
+            <div className="score-orb">
+              {condition === "adhd" ? <Zap /> : <Brain />}
+              <strong>{state.cognitive.score || "—"}</strong>
+            </div>
+            <div>
+              <p className="eyebrow">
+                {term?.domainPerformance ||
+                  (condition === "adhd"
+                    ? "Focus & Attention Index"
+                    : condition === "amnesia"
+                    ? "Autobiographical Recall"
+                    : t.memoryPerformance)}
+              </p>
+              <h2>
+                {state.cognitive.rating || t.buildingBaseline} · {t.cognitiveLevel}{" "}
+                {state.cognitive.level} of 50
+              </h2>
+              <p>
+                {state.cognitive.score
+                  ? `${t.averageScore} ${state.cognitive.score}/100. ${state.cognitive.trend >= 0 ? t.steadyImproving : t.lighterSession}`
+                  : t.startBaseline}
+              </p>
+            </div>
+            <button
+              className="primary big-action"
+              onClick={condition === "adhd" ? () => setView("games") : openToolkit}
+            >
+              {condition === "adhd" ? <Zap /> : <Images />}{" "}
+              {condition === "adhd" ? "Focus Sprints" : t.memoriesFamily}
+            </button>
+            <button
+              className="emergency-button"
+              disabled={emergencySending}
+              aria-busy={emergencySending}
+              onClick={sendEmergency}
+            >
+              🚨 {emergencySending ? "Sending alert…" : t.emergency}
+            </button>
+          </section>
+          <nav className="care-signal-strip" aria-label="Care space highlights">
+            <button onClick={() => setView("reminders")}>
+              <span>01 · {t.today}</span>
+              <strong>{upcomingReminders.length} {t.upcoming}</strong>
+            </button>
+            <button onClick={() => setView("games")}>
+              <span>02 · {t.aiPick}</span>
+              <strong>{state.ai?.recommendation.activity ? activityText(state.ai.recommendation.activity, language).name : t.chooseActivities}</strong>
+            </button>
+            <button onClick={() => setView("care-team")}>
+              <span>03 · {term?.careTeam || t.careTeam}</span>
+              <strong>{state.doctorLink?.display_name || term?.connectDoctor || t.connectDoctor}</strong>
+            </button>
+          </nav>
+          <section className="home-launches" aria-labelledby="home-launches-title">
+            <div className="home-launches-head">
+              <div><p className="eyebrow">{t.careSpace}</p><h2 id="home-launches-title">{t.whatDo}</h2></div>
+              <p>{t.chooseArea}</p>
+            </div>
+            <div className="launch-grid">
+              <button className="launch-card progress" data-index="01" onClick={() => setView("progress")}>
+                <span className="launch-icon"><BarChart3 /></span>
+                <span><small>{t.insights}</small><b>{t.viewProgress}</b><em>{state.cognitive.score || "—"}/100 {t.recentAverage}</em></span>
+                <ChevronRight />
+              </button>
+              <button className="launch-card reminders" data-index="02" onClick={() => setView("reminders")}>
+                <span className="launch-icon"><ClipboardCheck /></span>
+                <span><small>{t.today}</small><b>{t.openReminders}</b><em>{upcomingReminders.length} {t.upcoming} · {completedReminders.length} {t.completedTab}</em></span>
+                <ChevronRight />
+              </button>
+              <button className="launch-card games" data-index="03" onClick={() => setView("games")}>
+                <span className="launch-icon"><Gamepad2 /></span>
+                <span><small>{condition === "adhd" ? "Focus Garden" : t.brainGarden}</small><b>{t.playGame}</b><em>{state.ai?.recommendation.activity ? activityText(state.ai.recommendation.activity, language).name : t.chooseActivities}</em></span>
+                <ChevronRight />
+              </button>
+              <button className="launch-card care-team" data-index="04" onClick={() => setView("care-team")}>
+                <span className="launch-icon"><Stethoscope /></span>
+                <span><small>{term?.careTeam || t.careTeam}</small><b>{term?.doctorAppointments || t.doctorAppointments}</b><em>{state.doctorLink?.display_name || term?.connectDoctor || t.connectDoctor}</em></span>
+                <ChevronRight />
+              </button>
+              <button className="launch-card safety" data-index="05" onClick={() => setView("safety")}>
+                <span className="launch-icon"><MapPin /></span>
+                <span><small>{t.safety}</small><b>{t.mySafetyZone}</b><em>{state.safetyZone?.enabled ? (state.safetyZone.patient_consent_at ? t.sharingActive : t.consentNeeded) : t.notActive}</em></span>
+                <ChevronRight />
+              </button>
+              <button className="launch-card sos-card" data-index="06" onClick={sendEmergency}>
+                <span className="launch-icon">🚨</span>
+                <span><small>1-Click SOS</small><b>{t.emergency}</b><em>Direct WhatsApp alert to caretaker with live GPS</em></span>
+                <ChevronRight />
+              </button>
+            </div>
+          </section>
+          {condition === "adhd" && (
+            <div className="condition-workspace" style={{ gridColumn: "1 / -1", width: "100%" }}>
+              <AdhdPatientDashboard
+                showBanner={false}
+                patientName={state.profile?.display_name || "Alex"}
+                onLaunchGame={(gameName) => setGame(gameName)}
+              />
+            </div>
+          )}
+          {condition === "amnesia" && (
+            <div className="condition-workspace" style={{ gridColumn: "1 / -1", width: "100%" }}>
+              <AmnesiaPatientDashboard
+                showBanner={false}
+                patientName={state.profile?.display_name || "Patient"}
+                onLaunchGame={(gameName) => setGame(gameName)}
+              />
+            </div>
+          )}
+        </>
       )}
       {view === "progress" && <>
-      <ClinicalRiskDashboard
-        report={state.clinicalRisk}
-        weeklyReport={state.clinicalRiskWeekly}
-        language={language}
-        t={t}
-      />
+      {condition === "amnesia" ? (
+        <AmnesiaAnalysisCard
+          sessions={state.sessions}
+          patientName={state.patient?.display_name || state.profile?.display_name}
+          onPlay={(gameName) => setGame(gameName)}
+        />
+      ) : condition === "adhd" ? (
+        <AdhdAnalysisCard
+          sessions={state.sessions}
+          patientName={state.patient?.display_name || state.profile?.display_name}
+          onPlay={(gameName) => setGame(gameName)}
+        />
+      ) : (
+        <ClinicalRiskDashboard
+          report={state.clinicalRisk}
+          weeklyReport={state.clinicalRiskWeekly}
+          language={language}
+          t={t}
+        />
+      )}
       <DomainRadarChart
         analysis={state.cognitiveAnalysis}
         baseline={state.baseline}
@@ -2744,6 +3260,7 @@ function Patient({
         patientName={state.patient?.display_name?.split(" ")[0]}
         language={language}
         t={t}
+        condition={condition}
       />
       <CognitiveHeatmapCalendar
         sessions={state.sessions}
@@ -2823,10 +3340,10 @@ function Patient({
         </span>
       </section>
       <div className="activity-grid">
-        {activities.map((a) => {
-          const progress = state.gameLevels?.[a.name];
+        {getActivitiesForCondition(condition).map((a) => {
+          const progress = state.gameLevels?.[a.name] || state.gameLevels?.[(a as any).id];
           const gameLevel = progress?.level || 1;
-          const recommended = state.ai?.recommendation.activity === a.name;
+          const recommended = state.ai?.recommendation.activity === a.name || state.ai?.recommendation.activity === (a as any).id;
           const translated = activityText(a.name, language);
           return <article className={`activity-card ${a.tone} ${recommended ? "recommended-game" : ""}`} key={a.name}>
             <span className="activity-icon">{a.icon}</span>
@@ -2853,7 +3370,7 @@ function Patient({
         })}
       </div>
       </>}
-      {view === "care-team" && <CareTeamPanel state={state} role="patient" t={t} save={save} reload={reload} language={language} />}
+      {view === "care-team" && <CareTeamPanel state={state} role="patient" t={t} save={save} reload={reload} language={language} term={term} condition={condition} />}
       {view === "safety" && <SafetyZonePanel state={state} role="patient" t={t} save={save} reload={reload} />}
     </>
   );
@@ -2871,6 +3388,8 @@ function Caregiver({
   save,
   reload,
   language = "en",
+  term,
+  condition = "dementia",
 }: {
   state: State;
   t: Record<string, string>;
@@ -2884,6 +3403,8 @@ function Caregiver({
   save: (body: Record<string, unknown>) => Promise<Record<string, unknown>>;
   reload: () => Promise<void>;
   language?: string;
+  term?: ConditionTerminology;
+  condition?: ConditionType;
 }) {
   if (!state.patient)
     return (
@@ -2907,58 +3428,80 @@ function Caregiver({
   );
   return (
     <>
-      {(view === "overview" || view === "games") && <>
-      {notifications.length > 0 && <section className="alert-feed"><h2>{t.careNotifications || "Care notifications"}</h2>{notifications.map((n) => <div className="alert-item" key={n.id}><b>{n.kind === "emergency" ? (t.emergencyAlert ? `🚨 ${t.emergencyAlert}` : "🚨 Emergency alert") : n.kind}</b><span>{n.message}</span><small>{new Date(n.created_at).toLocaleString()}</small></div>)}</section>}
-      <div className="stat-grid">
-        <article>
-          <span>
-            <Activity /> {t.sessions}
-          </span>
-          <strong>{week.length}</strong>
-          <small>{state.patient.display_name}</small>
-        </article>
-        <article>
-          <span>
-            <Brain /> {t.comfort}
-          </span>
-          <strong>
-            {avg || "—"}
-            {avg ? "%" : ""}
-          </strong>
-          <Progress value={avg} aria-label="Average comfort" />
-        </article>
-        <article>
-          <span>
-            <Check /> {t.adherence}
-          </span>
-          <strong>{adherence}%</strong>
-          <Progress value={adherence} aria-label="Reminder adherence" />
-        </article>
-      </div>
-      <section className="home-launches caregiver-launches" aria-labelledby="caregiver-launches-title">
-        <div className="home-launches-head"><div><p className="eyebrow">{t.careOverview || "Care overview"}</p><h2 id="caregiver-launches-title">{t.caregiverChooseArea || t.chooseArea || "Choose an area to review"}</h2></div><p>{t.caregiverFocusView || "Open one focused view at a time."}</p></div>
-        <div className="launch-grid">
-          <button className="launch-card progress" data-index="01" onClick={() => setView("progress")}><span className="launch-icon"><BarChart3 /></span><span><small>{t.patientInsights || "Patient insights"}</small><b>{t.reviewProgress || "Review progress"}</b><em>{avg || "—"}/100 {t.recentAverage}</em></span><ChevronRight /></button>
-          <button className="launch-card reminders" data-index="02" onClick={() => setView("reminders")}><span className="launch-icon"><ClipboardCheck /></span><span><small>{t.carePlan || "Care plan"}</small><b>{t.reviewReminders || "Review reminders"}</b><em>{state.reminders.filter((item) => !item.completed).length} {t.upcomingTasks || "upcoming tasks"}</em></span><ChevronRight /></button>
-          <button className="launch-card daily-activity" data-index="03" onClick={() => setView("daily-activity")}><span className="launch-icon"><CalendarDays /></span><span><small>{t.dailyTracking || "Daily Monitoring"}</small><b>{t.logDailyActivity || "Daily Activity Log"}</b><em>{state.dailyActivities?.length ? `${state.dailyActivities.length} logs recorded` : (t.noLogsYet || "Log today's routine")}</em></span><ChevronRight /></button>
-          <button className="launch-card care-team" data-index="04" onClick={() => setView("care-team")}><span className="launch-icon"><Stethoscope /></span><span><small>{t.careTeam}</small><b>{t.selectDoctor}</b><em>{state.doctorLink?.display_name || t.noDoctor}</em></span><ChevronRight /></button>
-          <button className="launch-card safety" data-index="05" onClick={() => setView("safety")}><span className="launch-icon"><MapPin /></span><span><small>{t.safety}</small><b>{t.setSafetyZone}</b><em>{state.safetyZone?.enabled ? t.boundaryActive : t.notConfigured}</em></span><ChevronRight /></button>
-          <button className="launch-card burnout" data-index="06" onClick={() => setView("burnout")}><span className="launch-icon">❤️</span><span><small>Wellbeing</small><b>Caregiver Check-in</b><em>{state.burnoutAssessments?.length ? `${state.burnoutAssessments[0].risk_level.toUpperCase()} strain` : "Evaluate burnout (2 mins)"}</em></span><ChevronRight /></button>
-        </div>
-        <div className="mt-8">
-          <NotificationPreferences
-            preferences={(state.profile as any).notification_preferences}
-            onSave={async (prefs) => {
-              await save({ action: "notification-preferences:save", preferences: prefs });
-              await reload();
-            }}
-            patientName={state.patient?.display_name?.split(" ")[0]}
-            language={language}
-            t={t}
-          />
-        </div>
-      </section>
-      </>}
+      {view === "overview" && (
+        <>
+          {notifications.length > 0 && <section className="alert-feed"><h2>{t.careNotifications || "Care notifications"}</h2>{notifications.map((n) => <div className="alert-item" key={n.id}><b>{n.kind === "emergency" ? (t.emergencyAlert ? `🚨 ${t.emergencyAlert}` : "🚨 Emergency alert") : n.kind}</b><span>{n.message}</span><small>{new Date(n.created_at).toLocaleString()}</small></div>)}</section>}
+          <div className="stat-grid">
+            <article>
+              <span>
+                <Activity /> {t.sessions}
+              </span>
+              <strong>{week.length}</strong>
+              <small>{state.patient.display_name}</small>
+            </article>
+            <article>
+              <span>
+                {condition === "adhd" ? <Zap /> : <Brain />} {condition === "adhd" ? "Focus" : t.comfort}
+              </span>
+              <strong>
+                {avg || "—"}
+                {avg ? "%" : ""}
+              </strong>
+              <Progress value={avg} aria-label={condition === "adhd" ? "Average focus" : "Average comfort"} />
+            </article>
+            <article>
+              <span>
+                <Check /> {t.adherence}
+              </span>
+              <strong>{adherence}%</strong>
+              <Progress value={adherence} aria-label="Reminder adherence" />
+            </article>
+          </div>
+          <section className="home-launches caregiver-launches" aria-labelledby="caregiver-launches-title">
+            <div className="home-launches-head"><div><p className="eyebrow">{t.careOverview || "Care overview"}</p><h2 id="caregiver-launches-title">{t.caregiverChooseArea || t.chooseArea || "Choose an area to review"}</h2></div><p>{t.caregiverFocusView || "Open one focused view at a time."}</p></div>
+            <div className="launch-grid">
+              <button className="launch-card progress" data-index="01" onClick={() => setView("progress")}><span className="launch-icon"><BarChart3 /></span><span><small>{t.patientInsights || "Patient insights"}</small><b>{t.reviewProgress || "Review progress"}</b><em>{avg || "—"}/100 {t.recentAverage}</em></span><ChevronRight /></button>
+              <button className="launch-card reminders" data-index="02" onClick={() => setView("reminders")}><span className="launch-icon"><ClipboardCheck /></span><span><small>{t.carePlan || "Care plan"}</small><b>{t.reviewReminders || "Review reminders"}</b><em>{state.reminders.filter((item) => !item.completed).length} {t.upcomingTasks || "upcoming tasks"}</em></span><ChevronRight /></button>
+              <button className="launch-card daily-activity" data-index="03" onClick={() => setView("daily-activity")}><span className="launch-icon"><CalendarDays /></span><span><small>{t.dailyTracking || "Daily Monitoring"}</small><b>{t.logDailyActivity || "Daily Activity Log"}</b><em>{state.dailyActivities?.length ? `${state.dailyActivities.length} logs recorded` : (t.noLogsYet || "Log today's routine")}</em></span><ChevronRight /></button>
+              <button className="launch-card care-team" data-index="04" onClick={() => setView("care-team")}><span className="launch-icon"><Stethoscope /></span><span><small>{t.careTeam}</small><b>{t.selectDoctor}</b><em>{state.doctorLink?.display_name || t.noDoctor}</em></span><ChevronRight /></button>
+              <button className="launch-card safety" data-index="05" onClick={() => setView("safety")}><span className="launch-icon"><MapPin /></span><span><small>{t.safety}</small><b>{t.setSafetyZone}</b><em>{state.safetyZone?.enabled ? t.boundaryActive : t.notConfigured}</em></span><ChevronRight /></button>
+              <button className="launch-card burnout" data-index="06" onClick={() => setView("burnout")}><span className="launch-icon">❤️</span><span><small>Wellbeing</small><b>Caregiver Check-in</b><em>{state.burnoutAssessments?.length ? `${state.burnoutAssessments[0].risk_level.toUpperCase()} strain` : "Evaluate burnout (2 mins)"}</em></span><ChevronRight /></button>
+            </div>
+            <div className="mt-8">
+              <NotificationPreferences
+                preferences={(state.profile as any).notification_preferences}
+                onSave={async (prefs) => {
+                  await save({ action: "notification-preferences:save", preferences: prefs });
+                  await reload();
+                }}
+                patientName={state.patient?.display_name?.split(" ")[0]}
+                language={language}
+                t={t}
+              />
+            </div>
+          </section>
+          {condition === "adhd" && (
+            <div className="condition-workspace" style={{ gridColumn: "1 / -1", width: "100%" }}>
+              <AdhdCaregiverDashboard
+                showBanner={false}
+                patientName={state.patient?.display_name || "Alex"}
+                caregiverName={state.profile?.display_name || "Caregiver"}
+                onOpenAppointments={() => setView("care-team")}
+              />
+            </div>
+          )}
+          {condition === "amnesia" && (
+            <div className="condition-workspace" style={{ gridColumn: "1 / -1", width: "100%" }}>
+              <AmnesiaCaregiverDashboard
+                showBanner={false}
+                patientName={state.patient?.display_name || "Patient"}
+                caregiverName={state.profile?.display_name || "Caregiver"}
+                onOpenAppointments={() => setView("care-team")}
+              />
+            </div>
+          )}
+        </>
+      )}
       {view === "progress" && <>
       <div className="flex justify-between items-center my-3">
         <WeeklyReportButton
@@ -2977,15 +3520,28 @@ function Caregiver({
           variant="primary"
         />
       </div>
-      <CognitiveAnalysisDashboard
-        analysis={state.cognitiveAnalysis}
-        analysisHistory={state.analysisHistory}
-        patientName={state.patient?.display_name?.split(" ")[0]}
-        gameSessions={state.sessions}
-        activityLogs={state.dailyActivities}
-        language={language}
-        t={t}
-      />
+      {condition === "amnesia" ? (
+        <AmnesiaAnalysisCard
+          sessions={state.sessions}
+          patientName={state.patient?.display_name || state.profile?.display_name}
+        />
+      ) : condition === "adhd" ? (
+        <AdhdAnalysisCard
+          sessions={state.sessions}
+          patientName={state.patient?.display_name || state.profile?.display_name}
+        />
+      ) : (
+        <CognitiveAnalysisDashboard
+          title={term?.analysisTitle}
+          analysis={state.cognitiveAnalysis}
+          analysisHistory={state.analysisHistory}
+          patientName={state.patient?.display_name?.split(" ")[0]}
+          gameSessions={state.sessions}
+          activityLogs={state.dailyActivities}
+          language={language}
+          t={t}
+        />
+      )}
       <DomainRadarChart
         analysis={state.cognitiveAnalysis}
         baseline={state.baseline}
@@ -2993,6 +3549,7 @@ function Caregiver({
         patientName={state.patient?.display_name?.split(" ")[0]}
         language={language}
         t={t}
+        condition={condition}
       />
       <CognitiveHeatmapCalendar
         sessions={state.sessions}
@@ -3074,7 +3631,7 @@ function Caregiver({
         </div>
       </div>
       </>}
-      {view === "care-team" && <CareTeamPanel state={state} role="caregiver" t={t} save={save} reload={reload} language={language} />}
+      {view === "care-team" && <CareTeamPanel state={state} role="caregiver" t={t} save={save} reload={reload} language={language} term={term} condition={condition} />}
       {view === "safety" && <SafetyZonePanel state={state} role="caregiver" t={t} save={save} reload={reload} />}
       {view === "daily-activity" && (
         <DailyActivitySection
@@ -3109,16 +3666,46 @@ function Caregiver({
   );
 }
 
-function DoctorDashboard({ state, t, save, reload, language = "en" }: { state: State; t: Record<string, string>; save: (body: Record<string, unknown>) => Promise<Record<string, unknown>>; reload: () => Promise<void>; language?: string }) {
+function DoctorDashboard({
+  state,
+  t,
+  save,
+  reload,
+  language = "en",
+  term,
+  condition = "dementia",
+}: {
+  state: State;
+  t: Record<string, string>;
+  save: (body: Record<string, unknown>) => Promise<Record<string, unknown>>;
+  reload: () => Promise<void>;
+  language?: string;
+  term?: ConditionTerminology;
+  condition?: ConditionType;
+}) {
   const profile = state.doctorProfile;
   return <>
-    <section className="doctor-hero">
-      <div className="doctor-mark"><Stethoscope /></div>
-      <div><p className="eyebrow">{t.clinicalWorkspace || "Clinical workspace"}</p><h2>{profile?.specialty || t.completeDoctorProfile || "Complete your doctor profile"}</h2><p>{profile?.clinic_name || t.doctorProfileHelp || "Add your registration and practice details before connecting patients."}</p></div>
-      {profile?.doctor_code && <div className="doctor-code"><small>{t.doctorCodeLabel || "Doctor connection code"}</small><strong>{profile.doctor_code}</strong><span>{t.doctorCodeShareHelp || "Share only with a patient’s caregiver"}</span></div>}
-    </section>
-    <section className="verification-note"><ShieldCheck /><div><b>{profile?.verification_status === "verified" ? (t.identityVerified || "Identity verified") : (t.verificationPending || "Verification pending")}</b><p>Registration and HPR details must be verified before this profile should be treated as a verified medical professional.</p></div></section>
-    <CareTeamPanel state={state} role="doctor" t={t} save={save} reload={reload} language={language} />
+    {condition === "amnesia" ? (
+      <AmnesiaDoctorDashboard
+        doctorName={state.profile?.display_name || "Doctor"}
+      />
+    ) : condition === "adhd" ? (
+      <AdhdSpecialistDashboard />
+    ) : (
+      <>
+        <section className="doctor-hero">
+          <div className="doctor-mark"><Stethoscope /></div>
+          <div>
+            <p className="eyebrow">{term?.clinicalWorkspace || t.clinicalWorkspace || "Clinical workspace"}</p>
+            <h2>{profile?.specialty || t.completeDoctorProfile || "Complete your doctor profile"}</h2>
+            <p>{profile?.clinic_name || t.doctorProfileHelp || "Add your registration and practice details before connecting patients."}</p>
+          </div>
+          {profile?.doctor_code && <div className="doctor-code"><small>{term?.doctorCodeLabel || t.doctorCodeLabel || "Doctor connection code"}</small><strong>{profile.doctor_code}</strong><span>{term?.doctorCodeShareHelp || t.doctorCodeShareHelp || "Share only with a patient’s caregiver"}</span></div>}
+        </section>
+        <section className="verification-note"><ShieldCheck /><div><b>{profile?.verification_status === "verified" ? (t.identityVerified || "Identity verified") : (t.verificationPending || "Verification pending")}</b><p>Registration and HPR details must be verified before this profile should be treated as a verified medical professional.</p></div></section>
+      </>
+    )}
+    <CareTeamPanel state={state} role="doctor" t={t} save={save} reload={reload} language={language} term={term} condition={condition} />
   </>;
 }
 
@@ -3127,7 +3714,25 @@ function appointmentCallUrl(item: Appointment) {
   return `https://meet.jit.si/${encodeURIComponent(item.meeting_room)}${voiceConfig}`;
 }
 
-function CareTeamPanel({ state, role, t, save, reload, language = "en" }: { state: State; role: "patient" | "caregiver" | "doctor"; t: Record<string, string>; save: (body: Record<string, unknown>) => Promise<Record<string, unknown>>; reload: () => Promise<void>; language?: string }) {
+function CareTeamPanel({
+  state,
+  role,
+  t,
+  save,
+  reload,
+  language = "en",
+  term,
+  condition = "dementia",
+}: {
+  state: State;
+  role: "patient" | "caregiver" | "doctor";
+  t: Record<string, string>;
+  save: (body: Record<string, unknown>) => Promise<Record<string, unknown>>;
+  reload: () => Promise<void>;
+  language?: string;
+  term?: ConditionTerminology;
+  condition?: ConditionType;
+}) {
   const [doctorCode, setDoctorCode] = useState("");
   const [doctorSearch, setDoctorSearch] = useState("");
   const [patientEmail, setPatientEmail] = useState(state.doctorPatients?.[0]?.patient_email || "");
@@ -3172,22 +3777,22 @@ function CareTeamPanel({ state, role, t, save, reload, language = "en" }: { stat
   };
   return <div className="care-team-layout">
     {role === "caregiver" && <section className="care-card doctor-connect-card">
-      <div className="care-card-title"><UserRoundSearch /><div><p className="eyebrow">{t.doctorSelection}</p><h2>{state.doctorLink ? t.connectedDoctor : t.connectADoctor}</h2></div></div>
+      <div className="care-card-title"><UserRoundSearch /><div><p className="eyebrow">{condition === "adhd" ? "Specialist Selection" : t.doctorSelection}</p><h2>{state.doctorLink ? (condition === "adhd" ? "Connected ADHD specialist" : t.connectedDoctor) : (condition === "adhd" ? "Connect an ADHD specialist" : t.connectADoctor)}</h2></div></div>
       {state.doctorLink ? <DoctorSummary doctor={state.doctorLink} name={state.doctorLink.display_name} t={t} /> : <>
-        <p>{t.doctorSearchHelp}</p>
-        <input className="doctor-search" value={doctorSearch} onChange={(event) => setDoctorSearch(event.target.value)} placeholder={t.searchDoctors} aria-label={t.searchDoctors} />
-        <div className="doctor-directory">{matchingDoctors.slice(0, 8).map((item) => <article key={item.doctor_email}><DoctorSummary doctor={item} name={item.display_name} t={t} /><button className="secondary" disabled={busy} aria-busy={busy} onClick={async () => { if (busy) return; setBusy(true); setNotice(""); try { await save({ action: "doctor:connect", code: item.doctor_code }); setNotice(`${t.connectedDoctor}: Dr. ${item.display_name}.`); await reload(); } catch (error) { setNotice(error instanceof Error ? error.message : "Could not connect doctor"); } finally { setBusy(false); } }}>{busy ? "Connecting…" : t.selectDoctor}</button></article>)}</div>
-        <p className="or-divider"><span>{t.orPrivateCode}</span></p>
-        <div className="inline-form"><input value={doctorCode} disabled={busy} onChange={(event) => setDoctorCode(event.target.value.toUpperCase())} placeholder="DR-XXXXXX" aria-label={t.orPrivateCode} /><button className="primary" disabled={!doctorCode || busy} aria-busy={busy} onClick={async () => { if (busy) return; setBusy(true); setNotice(""); try { const result = await save({ action: "doctor:connect", code: doctorCode }); setNotice(`${t.connectedDoctor}: ${String(result.doctorName || "doctor")}.`); await reload(); } catch (error) { setNotice(error instanceof Error ? error.message : "Could not connect doctor"); } finally { setBusy(false); } }}>{busy ? "Connecting…" : t.connect}</button></div>
+        <p>{condition === "adhd" ? "Search for registered ADHD specialists in your area, or connect directly using their specialist code." : t.doctorSearchHelp}</p>
+        <input className="doctor-search" value={doctorSearch} onChange={(event) => setDoctorSearch(event.target.value)} placeholder={condition === "adhd" ? "Search ADHD specialists…" : t.searchDoctors} aria-label={condition === "adhd" ? "Search ADHD specialists" : t.searchDoctors} />
+        <div className="doctor-directory">{matchingDoctors.slice(0, 8).map((item) => <article key={item.doctor_email}><DoctorSummary doctor={item} name={item.display_name} t={t} /><button className="secondary" disabled={busy} aria-busy={busy} onClick={async () => { if (busy) return; setBusy(true); setNotice(""); try { await save({ action: "doctor:connect", code: item.doctor_code }); setNotice(`${condition === "adhd" ? "Connected specialist" : t.connectedDoctor}: Dr. ${item.display_name}.`); await reload(); } catch (error) { setNotice(error instanceof Error ? error.message : "Could not connect doctor"); } finally { setBusy(false); } }}>{busy ? "Connecting…" : (condition === "adhd" ? "Select specialist" : t.selectDoctor)}</button></article>)}</div>
+        <p className="or-divider"><span>{condition === "adhd" ? "Or enter specialist code" : t.orPrivateCode}</span></p>
+        <div className="inline-form"><input value={doctorCode} disabled={busy} onChange={(event) => setDoctorCode(event.target.value.toUpperCase())} placeholder="DR-XXXXXX" aria-label={t.orPrivateCode} /><button className="primary" disabled={!doctorCode || busy} aria-busy={busy} onClick={async () => { if (busy) return; setBusy(true); setNotice(""); try { const result = await save({ action: "doctor:connect", code: doctorCode }); setNotice(`${condition === "adhd" ? "Connected specialist" : t.connectedDoctor}: ${String(result.doctorName || (condition === "adhd" ? "specialist" : "doctor"))}.`); await reload(); } catch (error) { setNotice(error instanceof Error ? error.message : "Could not connect doctor"); } finally { setBusy(false); } }}>{busy ? "Connecting…" : t.connect}</button></div>
       </>}
     </section>}
     {role === "patient" && <section className="care-card">
-      <div className="care-card-title"><Stethoscope /><div><p className="eyebrow">{t.myCareTeam}</p><h2>{state.doctorLink?.display_name || t.noDoctor}</h2></div></div>
-      {state.doctorLink ? <DoctorSummary doctor={state.doctorLink} name={state.doctorLink.display_name} t={t} /> : <p>{t.caregiverConnectHelp}</p>}
+      <div className="care-card-title"><Stethoscope /><div><p className="eyebrow">{term?.careTeam || t.myCareTeam}</p><h2>{state.doctorLink?.display_name || (condition === "adhd" ? "No specialist connected" : t.noDoctor)}</h2></div></div>
+      {state.doctorLink ? <DoctorSummary doctor={state.doctorLink} name={state.doctorLink.display_name} t={t} /> : <p>{condition === "adhd" ? "Your caregiver can connect with an ADHD specialist using a private specialist code." : t.caregiverConnectHelp}</p>}
     </section>}
     {role === "doctor" && <section className="care-card">
-      <div className="care-card-title"><Users /><div><p className="eyebrow">Patient group</p><h2>{state.doctorPatients?.length || 0} connected patients</h2></div></div>
-      <div className="patient-roster">{state.doctorPatients?.length ? state.doctorPatients.map((patient) => <button key={patient.patient_email} className={patientEmail === patient.patient_email ? "active" : ""} onClick={() => setPatientEmail(patient.patient_email)}><CircleUserRound /><span><b>{patient.display_name}</b><small>{patient.patient_code}</small></span><ChevronRight /></button>) : <p>No patients are connected yet. Share your doctor code with a caregiver.</p>}</div>
+      <div className="care-card-title"><Users /><div><p className="eyebrow">{condition === "adhd" ? "ADHD Patient Group" : "Patient group"}</p><h2>{state.doctorPatients?.length || 0} connected patients</h2></div></div>
+      <div className="patient-roster">{state.doctorPatients?.length ? state.doctorPatients.map((patient) => <button key={patient.patient_email} className={patientEmail === patient.patient_email ? "active" : ""} onClick={() => setPatientEmail(patient.patient_email)}><CircleUserRound /><span><b>{patient.display_name}</b><small>{patient.patient_code}</small></span><ChevronRight /></button>) : <p>No patients are connected yet. Share your {condition === "adhd" ? "specialist connection" : "doctor"} code with a caregiver.</p>}</div>
     </section>}
     {(role === "doctor" || role === "caregiver") && <section className="care-card appointment-form-card">
       <div className="care-card-title"><CalendarDays /><div><p className="eyebrow">{t.scheduling}</p><h2>{t.newAppointment}</h2></div></div>
@@ -4881,6 +5486,8 @@ function Setup({
   consent,
   setConsent,
   save,
+  term,
+  condition = "dementia",
 }: {
   open: boolean;
   t: Record<string, string>;
@@ -4891,6 +5498,8 @@ function Setup({
   consent: boolean;
   setConsent: (v: boolean) => void;
   save: () => Promise<void>;
+  term?: ConditionTerminology;
+  condition?: ConditionType;
 }) {
   const [saving, setSaving] = useState(false);
   const continueSetup = async () => {
@@ -4916,7 +5525,7 @@ function Setup({
             onClick={() => setRole("patient")}
           >
             <CircleUserRound />
-            <b>{t.patient}</b>
+            <b>{term?.patientRole || t.patient}</b>
             <small>Activities, reminders and your private code</small>
           </button>
           <button
@@ -4924,7 +5533,7 @@ function Setup({
             onClick={() => setRole("caregiver")}
           >
             <HeartHandshake />
-            <b>{t.caregiver}</b>
+            <b>{term?.caregiverRole || t.caregiver}</b>
             <small>Connect and support a patient</small>
           </button>
           <button
@@ -4932,7 +5541,7 @@ function Setup({
             onClick={() => setRole("doctor")}
           >
             <Stethoscope />
-            <b>I am a doctor</b>
+            <b>{condition === "adhd" ? "I am an ADHD specialist" : "I am a doctor"}</b>
             <small>Manage patients, appointments and consultations</small>
           </button>
         </div>
@@ -6063,7 +6672,7 @@ function recordDailyStreak() {
 }
 function PairMatchGame({
   name,
-  level,
+  level: initialLevel,
   close,
   save,
   language,
@@ -6072,22 +6681,25 @@ function PairMatchGame({
   name: string;
   level: number;
   close: () => void;
-  save: (s: number, d: number) => Promise<void>;
+  save: (s: number, d: number, raw?: any, shouldClose?: boolean) => Promise<void>;
   language: string;
   t: Record<string, string>;
 }) {
+  const [currentLevel, setCurrentLevel] = useState(Math.min(5, Math.max(1, initialLevel)));
+  const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");
   const source = gamePools[name] || gamePools["Memory Match"];
-  const pairCount = Math.min(12, level + 2);
+  const pairCount = Math.min(8, currentLevel + 2);
   const [cards, setCards] = useState<string[]>([]);
   const [open, setOpen] = useState<number[]>([]);
   const [matched, setMatched] = useState<number[]>([]);
   const [mistakes, setMistakes] = useState(0);
   const [started, setStarted] = useState(Date.now());
   const [finishedScore, setFinishedScore] = useState<number | null>(null);
-  const [streak, setStreak] = useState(currentDailyStreak);
   const [locked, setLocked] = useState(false);
-  useEffect(() => {
-    const deck = source.slice(0, pairCount).flatMap((item) => [item, item]);
+
+  const initBoard = (lvl: number) => {
+    const pCount = Math.min(8, lvl + 2);
+    const deck = source.slice(0, pCount).flatMap((item) => [item, item]);
     setCards(shuffled(deck));
     setOpen([]);
     setMatched([]);
@@ -6095,7 +6707,13 @@ function PairMatchGame({
     setStarted(Date.now());
     setFinishedScore(null);
     setLocked(false);
-  }, [name, level]);
+    setSaveStatus("idle");
+  };
+
+  useEffect(() => {
+    initBoard(currentLevel);
+  }, [name, currentLevel]);
+
   const choose = (index: number) => {
     if (locked || open.includes(index) || matched.includes(index)) return;
     if (open.length === 0) {
@@ -6113,8 +6731,12 @@ function PairMatchGame({
         setLocked(false);
         if (nextMatched.length === cards.length) {
           const elapsed = Math.max(1, Math.round((Date.now() - started) / 1000));
-          setFinishedScore(Math.max(0, Math.min(100, 100 - mistakes * 7 - Math.max(0, elapsed - pairCount * 2))));
-          setStreak(recordDailyStreak());
+          const score = Math.max(0, Math.min(100, 100 - mistakes * 7 - Math.max(0, elapsed - pairCount * 2)));
+          setFinishedScore(score);
+          setSaveStatus("saving");
+          save(score, elapsed, { level: currentLevel, mistakes, pairCount }, false)
+            .then(() => setSaveStatus("saved"))
+            .catch(() => setSaveStatus("error"));
         }
       }, 220);
     } else {
@@ -6122,62 +6744,400 @@ function PairMatchGame({
       setTimeout(() => {
         setOpen([]);
         setLocked(false);
-      }, Math.max(220, 420 - level * 4));
+      }, Math.max(220, 420 - currentLevel * 4));
     }
   };
+
+  const resultMetrics: MetricItem[] = [
+    { label: "Pairs Matched", value: pairCount, color: "success" },
+    { label: "Mistakes", value: mistakes, color: mistakes === 0 ? "success" : "warning" },
+    { label: "Time", value: `${Math.round((Date.now() - started) / 1000)}s` },
+  ];
+
   return (
     <Dialog open onOpenChange={(value) => !value && close()}>
-      <DialogContent className="game-dialog advanced-game">
-        <DialogHeader>
-          <DialogTitle>{activityText(name, language).name}</DialogTitle>
-          <DialogDescription>{t.level} {level} / 50 · {t.matchPairs} {pairCount} {t.pairs}</DialogDescription>
-        </DialogHeader>
+      <DialogContent className="game-dialog advanced-game max-w-lg bg-[#fffdf9] border-2 border-[#ded9d0] rounded-3xl p-5 sm:p-7 shadow-2xl text-[#111827] max-h-[92vh] overflow-y-auto">
+        <GameHeader
+          title={activityText(name, language).name}
+          icon="🀄"
+          currentLevel={currentLevel}
+          maxLevel={5}
+          questionIndex={matched.length / 2}
+          totalQuestions={pairCount}
+          phase={finishedScore === null ? "active" : currentLevel >= 5 ? "gameComplete" : "levelComplete"}
+          onSelectLevel={(lvl) => setCurrentLevel(lvl)}
+          onExit={close}
+          customSubtitle={`Visual Pairing & Working Memory · Level ${currentLevel}`}
+        />
         {finishedScore === null ? (
           <>
-            <div className="round-status"><span>{matched.length / 2} {t.matched}</span><Progress value={cards.length ? (matched.length / cards.length) * 100 : 0} /><span>{mistakes} {t.misses}</span></div>
-            <div className="pair-board">
+            <div className="flex justify-between items-center text-xs font-bold text-[#666778] mb-3">
+              <span>{matched.length / 2} / {pairCount} {t.matched}</span>
+              <span>{mistakes} {t.misses}</span>
+            </div>
+            <div className="grid grid-cols-3 sm:grid-cols-4 gap-2.5">
               {cards.map((item, index) => {
                 const visible = open.includes(index) || matched.includes(index);
-                return <button key={`${item}-${index}`} className={`${visible ? "revealed" : ""} ${matched.includes(index) ? "matched" : ""}`} onClick={() => choose(index)} aria-label={visible ? item : t.hiddenCard}>{visible ? item : "?"}</button>;
+                return (
+                  <button
+                    key={`${item}-${index}`}
+                    className={`h-16 sm:h-20 text-2xl sm:text-3xl rounded-2xl border-2 transition-all duration-200 flex items-center justify-center font-bold ${
+                      visible
+                        ? matched.includes(index)
+                          ? "bg-[#e5f5f2] border-[#0d6f65] text-[#0d6f65] scale-98"
+                          : "bg-white border-[#5c52e8] text-[#111827] shadow-md"
+                        : "bg-[#f8f6f0] border-[#ded9d0] hover:border-[#b5b1a8] text-[#8e8a80] shadow-2xs hover:scale-102"
+                    }`}
+                    onClick={() => choose(index)}
+                    aria-label={visible ? item : t.hiddenCard}
+                  >
+                    {visible ? item : "?"}
+                  </button>
+                );
               })}
             </div>
           </>
         ) : (
-          <div className="result detailed-result"><span>🎉</span><h3>{activityText(name, language).name}</h3><div className="result-score"><strong>{finishedScore}</strong><small>{t.outOf100}</small></div><div className="result-breakdown"><div><b>{finishedScore}</b><small>{t.score}</small></div><div><b>{finishedScore >= 70 && level < 50 ? level + 1 : level}</b><small>{t.nextLevel}</small></div><div><b>{streak} 🔥</b><small>{t.dailyStreak}</small></div></div><p>{finishedScore >= 70 && level < 50 ? `${t.level} ${level + 1} ${t.unlockedPair}` : finishedScore >= 70 ? t.highestLevel : t.gentlePractice}</p><button className="primary big-action" onClick={() => save(finishedScore, Math.round((Date.now() - started) / 1000))}>{finishedScore >= 70 && level < 50 ? `${t.continueLevel} ${level + 1}` : t.saveFinish}</button></div>
+          <GameCompletionModal
+            level={currentLevel}
+            maxLevel={5}
+            score={finishedScore}
+            accuracy={Math.max(10, 100 - mistakes * 10)}
+            performanceText={`All ${pairCount} pairs matched with ${mistakes} misses!`}
+            condition="dementia"
+            metrics={resultMetrics}
+            saveStatus={saveStatus}
+            onNextLevel={() => {
+              if (currentLevel < 5) setCurrentLevel((l) => l + 1);
+            }}
+            onPlayAgain={() => initBoard(currentLevel)}
+            onFinish={close}
+          />
         )}
       </DialogContent>
     </Dialog>
   );
 }
 
-function ReactionGame({level,close,save,language,t}:{level:number;close:()=>void;save:(s:number,d:number)=>Promise<void>;language:string;t:Record<string,string>}) {
-  const [phase,setPhase]=useState<"idle"|"waiting"|"go"|"result">("idle");
-  const [times,setTimes]=useState<number[]>([]),[message,setMessage]=useState(t.tapStart),[started,setStarted]=useState(Date.now());
-  const [streak,setStreak]=useState(currentDailyStreak);
-  const signalAt=useRef(0),timer=useRef<ReturnType<typeof setTimeout>|null>(null);
-  useEffect(()=>()=>{if(timer.current)clearTimeout(timer.current)},[]);
-  const begin=()=>{setPhase("waiting");setMessage(t.waitGreen);timer.current=setTimeout(()=>{signalAt.current=performance.now();setPhase("go");setMessage(t.tapNow)},700+Math.random()*1300)};
-  const tap=()=>{
-    if(phase==="idle"){if(!times.length)setStarted(Date.now());begin();return}
-    if(phase==="waiting"){if(timer.current)clearTimeout(timer.current);setMessage(t.tooSoon);const next=[...times,700];setTimes(next);if(next.length===5)setStreak(recordDailyStreak());setPhase(next.length===5?"result":"idle");return}
-    if(phase==="go"){const next=[...times,Math.round(performance.now()-signalAt.current)];setTimes(next);setMessage(next.length===5?t.fiveComplete:`${t.goodTap} ${next.length+1} / 5`);if(next.length===5)setStreak(recordDailyStreak());setPhase(next.length===5?"result":"idle")}
+function ReactionGame({
+  level: initialLevel,
+  close,
+  save,
+  language,
+  t,
+}: {
+  level: number;
+  close: () => void;
+  save: (s: number, d: number, raw?: any, shouldClose?: boolean) => Promise<void>;
+  language: string;
+  t: Record<string, string>;
+}) {
+  const [currentLevel, setCurrentLevel] = useState(Math.min(5, Math.max(1, initialLevel)));
+  const [phase, setPhase] = useState<"idle" | "waiting" | "go" | "levelComplete" | "gameComplete">("idle");
+  const [times, setTimes] = useState<number[]>([]);
+  const [message, setMessage] = useState(t.tapStart || "Tap to Start");
+  const [started, setStarted] = useState(Date.now());
+  const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");
+  const signalAt = useRef(0);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const initGame = (lvl: number) => {
+    if (timer.current) clearTimeout(timer.current);
+    setTimes([]);
+    setMessage(t.tapStart || "Tap to Start");
+    setStarted(Date.now());
+    setPhase("idle");
+    setSaveStatus("idle");
   };
-  const average=times.length?Math.round(times.reduce((a,b)=>a+b,0)/times.length):0;
-  const score=Math.max(0,Math.min(100,Math.round((650-average)/4.5)));
-  return <Dialog open onOpenChange={v=>!v&&close()}><DialogContent className="game-dialog advanced-game"><DialogHeader><DialogTitle>{activityText("Reaction Time", language).name}</DialogTitle><DialogDescription>{t.level} {level} / 50 · {t.attempt} {Math.min(times.length+1,5)} / 5</DialogDescription></DialogHeader>{phase!=="result"?<><Progress value={times.length/5*100}/><button className={`reaction-pad ${phase}`} onClick={tap}>{message}</button><small className="reaction-help">{t.respondGreen}</small></>:<div className="result detailed-result"><span>⚡</span><h3>{average} {t.averageReaction}</h3><div className="result-score"><strong>{score}</strong><small>{t.outOf100}</small></div><div className="result-breakdown"><div><b>{score}</b><small>{t.score}</small></div><div><b>{score>=70&&level<50?level+1:level}</b><small>{t.nextLevel}</small></div><div><b>{streak} 🔥</b><small>{t.dailyStreak}</small></div></div><p>{score>=70?`${t.level} ${Math.min(50,level+1)} ${t.unlockedPair}`:t.accuracyFirst}</p><button className="primary big-action" onClick={()=>save(score,Math.round((Date.now()-started)/1000))}>{score>=70&&level<50?`${t.continueLevel} ${level+1}`:t.saveFinish}</button></div>}</DialogContent></Dialog>
+
+  useEffect(() => {
+    return () => {
+      if (timer.current) clearTimeout(timer.current);
+    };
+  }, []);
+
+  const begin = () => {
+    setPhase("waiting");
+    setMessage(t.waitGreen || "Wait for green...");
+    const waitTime = Math.max(600, 1800 - currentLevel * 150 + Math.random() * 1000);
+    timer.current = setTimeout(() => {
+      signalAt.current = performance.now();
+      setPhase("go");
+      setMessage(t.tapNow || "TAP NOW!");
+    }, waitTime);
+  };
+
+  const handleLevelFinished = (finalTimes: number[]) => {
+    const avg = finalTimes.length ? Math.round(finalTimes.reduce((a, b) => a + b, 0) / finalTimes.length) : 0;
+    const targetMs = Math.max(350, 650 - currentLevel * 40);
+    const score = Math.max(0, Math.min(100, Math.round(((targetMs + 200) - avg) / 3)));
+    setSaveStatus("saving");
+    save(score, Math.round((Date.now() - started) / 1000), { level: currentLevel, averageReactionMs: avg, times: finalTimes }, false)
+      .then(() => setSaveStatus("saved"))
+      .catch(() => setSaveStatus("error"));
+    setPhase(currentLevel >= 5 ? "gameComplete" : "levelComplete");
+  };
+
+  const tap = () => {
+    if (phase === "idle") {
+      if (!times.length) setStarted(Date.now());
+      begin();
+      return;
+    }
+    if (phase === "waiting") {
+      if (timer.current) clearTimeout(timer.current);
+      setMessage(t.tooSoon || "Too soon! Wait for green.");
+      const next = [...times, 800];
+      setTimes(next);
+      if (next.length === 5) {
+        handleLevelFinished(next);
+      } else {
+        setPhase("idle");
+      }
+      return;
+    }
+    if (phase === "go") {
+      const responseTime = Math.round(performance.now() - signalAt.current);
+      const next = [...times, responseTime];
+      setTimes(next);
+      setMessage(next.length === 5 ? t.fiveComplete || "5 of 5 completed!" : `${t.goodTap || "Great!"} ${next.length} / 5`);
+      if (next.length === 5) {
+        handleLevelFinished(next);
+      } else {
+        setPhase("idle");
+      }
+    }
+  };
+
+  const average = times.length ? Math.round(times.reduce((a, b) => a + b, 0) / times.length) : 0;
+  const targetMs = Math.max(350, 650 - currentLevel * 40);
+  const score = Math.max(0, Math.min(100, Math.round(((targetMs + 200) - average) / 3)));
+
+  const resultMetrics: MetricItem[] = [
+    { label: "Avg Reaction", value: `${average}ms`, color: average < 400 ? "success" : "default" },
+    { label: "Fastest Tap", value: `${times.length ? Math.min(...times) : 0}ms`, color: "accent" },
+    { label: "Target Window", value: `<${targetMs}ms` },
+  ];
+
+  return (
+    <Dialog open onOpenChange={(v) => !v && close()}>
+      <DialogContent className="game-dialog advanced-game max-w-lg bg-[#fffdf9] border-2 border-[#ded9d0] rounded-3xl p-5 sm:p-7 shadow-2xl text-[#111827] max-h-[92vh] overflow-y-auto">
+        <GameHeader
+          title={activityText("Reaction Time", language).name}
+          icon="⚡"
+          currentLevel={currentLevel}
+          maxLevel={5}
+          questionIndex={times.length}
+          totalQuestions={5}
+          phase={phase}
+          onSelectLevel={(lvl) => {
+            setCurrentLevel(lvl);
+            initGame(lvl);
+          }}
+          onExit={close}
+          customSubtitle={`Processing Speed & Psychomotor Response · Level ${currentLevel}`}
+        />
+
+        {phase !== "levelComplete" && phase !== "gameComplete" ? (
+          <div className="space-y-4 py-3">
+            <button
+              className={`w-full h-44 rounded-3xl text-xl font-bold transition-all duration-150 flex flex-col items-center justify-center gap-2 shadow-inner select-none ${
+                phase === "waiting"
+                  ? "bg-[#cb4a33] text-white animate-pulse"
+                  : phase === "go"
+                  ? "bg-[#0d6f65] text-white scale-102 shadow-lg"
+                  : "bg-[#f8f6f0] border-2 border-[#ded9d0] text-[#111827] hover:border-[#5c52e8]"
+              }`}
+              onClick={tap}
+            >
+              <span className="text-3xl">
+                {phase === "waiting" ? "✋" : phase === "go" ? "⚡" : "👆"}
+              </span>
+              <span>{message}</span>
+            </button>
+            <p className="text-center text-xs text-[#666778]">
+              {t.respondGreen || "Tap as soon as the screen turns green!"}
+            </p>
+          </div>
+        ) : (
+          <GameCompletionModal
+            level={currentLevel}
+            maxLevel={5}
+            score={score}
+            accuracy={Math.max(10, Math.round((5 - times.filter((t) => t >= 800).length) / 5 * 100))}
+            performanceText={`Average reaction speed: ${average}ms across 5 trials.`}
+            condition="dementia"
+            metrics={resultMetrics}
+            saveStatus={saveStatus}
+            onNextLevel={() => {
+              if (currentLevel < 5) {
+                const nextLvl = currentLevel + 1;
+                setCurrentLevel(nextLvl);
+                initGame(nextLvl);
+              }
+            }}
+            onPlayAgain={() => initGame(currentLevel)}
+            onFinish={close}
+          />
+        )}
+      </DialogContent>
+    </Dialog>
+  );
 }
 
-function FamilyRecognitionGame({family,level,close,save,language,t}:{family:FamilyMember[];level:number;close:()=>void;save:(s:number,d:number)=>Promise<void>;language:string;t:Record<string,string>}) {
-  const examples: FamilyMember[] = [{id:-1,name:"Khushi",relationship:"Sister",notes:""},{id:-2,name:"Arun",relationship:"Brother",notes:""},{id:-3,name:"Maya",relationship:"Daughter",notes:""},{id:-4,name:"Ravi",relationship:"Father",notes:""},{id:-5,name:"Sita",relationship:"Mother",notes:""}];
+function FamilyRecognitionGame({
+  family,
+  level: initialLevel,
+  close,
+  save,
+  language,
+  t,
+}: {
+  family: FamilyMember[];
+  level: number;
+  close: () => void;
+  save: (s: number, d: number, raw?: any, shouldClose?: boolean) => Promise<void>;
+  language: string;
+  t: Record<string, string>;
+}) {
+  const examples: FamilyMember[] = [
+    { id: -1, name: "Khushi", relationship: "Sister", notes: "" },
+    { id: -2, name: "Arun", relationship: "Brother", notes: "" },
+    { id: -3, name: "Maya", relationship: "Daughter", notes: "" },
+    { id: -4, name: "Ravi", relationship: "Father", notes: "" },
+    { id: -5, name: "Sita", relationship: "Mother", notes: "" },
+  ];
   const people = [...family, ...examples.filter((example) => !family.some((person) => person.name.toLowerCase() === example.name.toLowerCase()))];
-  const [round,setRound]=useState(0),[correct,setCorrect]=useState(0),[selected,setSelected]=useState(""),[done,setDone]=useState(false);
-  const target=people[round%people.length];
+  const [currentLevel, setCurrentLevel] = useState(Math.min(5, Math.max(1, initialLevel)));
+  const [round, setRound] = useState(0);
+  const [correct, setCorrect] = useState(0);
+  const [selected, setSelected] = useState("");
+  const [phase, setPhase] = useState<"ask" | "levelComplete" | "gameComplete">("ask");
+  const [started, setStarted] = useState(Date.now());
+  const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");
+
+  const initGame = (lvl: number) => {
+    setRound(0);
+    setCorrect(0);
+    setSelected("");
+    setStarted(Date.now());
+    setPhase("ask");
+    setSaveStatus("idle");
+  };
+
+  const target = people[(round + (currentLevel - 1) * 2) % people.length];
   const relationshipBank = Array.from(new Set([...people.map((person) => person.relationship), "Sister", "Brother", "Daughter", "Father", "Mother", "Friend", "Wife", "Husband"]));
-  const wrongChoices = shuffled(relationshipBank.filter((relationship) => relationship.toLowerCase() !== target.relationship.toLowerCase()), round + level * 313).slice(0,3);
-  const options = placeCorrectOption([target.relationship, ...wrongChoices], target.relationship, level * 997, round);
-  const submit=(relationship:string)=>{if(selected||done)return;setSelected(relationship);const next=correct+(relationship.toLowerCase()===target.relationship.toLowerCase()?1:0);setCorrect(next);setTimeout(()=>{if(round===4)setDone(true);else{setRound(v=>v+1);setSelected("")}},320)};
-  const relationshipLabel=(value:string)=>({Sister:t.relationshipSister,Brother:t.relationshipBrother,Daughter:t.relationshipDaughter,Father:t.relationshipFather,Mother:t.relationshipMother,Friend:t.relationshipFriend,Wife:t.relationshipWife,Husband:t.relationshipHusband}[value]||value);
-  return <Dialog open onOpenChange={v=>!v&&close()}><DialogContent className="game-dialog advanced-game"><DialogHeader><DialogTitle>{activityText("Family Recognition", language).name}</DialogTitle><DialogDescription>{t.level} {level} · {t.question} {round+1} / 5</DialogDescription></DialogHeader>{!done?<><div className="memory-stage"><small>{t.whoIs} {target.name}?</small><div className="memory-item">👤</div><p>{t.chooseRelationship}</p></div><div className="answer-grid game-options">{options.map(relationship=><button key={relationship} className={selected===relationship?"selected":""} onClick={()=>submit(relationship)}>{relationshipLabel(relationship)}</button>)}</div></>:<div className="result detailed-result"><span>👨‍👩‍👧‍👦</span><h3>{correct}/5 {t.recognised}</h3><div className="result-score"><strong>{Math.round(correct/5*100)}</strong><small>{t.outOf100}</small></div><button className="primary big-action" onClick={()=>save(Math.round(correct/5*100),0)}>{t.saveFinish}</button></div>}</DialogContent></Dialog>;
+  const wrongChoices = shuffled(relationshipBank.filter((rel) => rel.toLowerCase() !== target.relationship.toLowerCase()), round + currentLevel * 313).slice(0, 3);
+  const options = placeCorrectOption([target.relationship, ...wrongChoices], target.relationship, currentLevel * 997, round);
+
+  const submit = (relationship: string) => {
+    if (selected || phase !== "ask") return;
+    setSelected(relationship);
+    const isCorrect = relationship.toLowerCase() === target.relationship.toLowerCase();
+    const nextCorrect = correct + (isCorrect ? 1 : 0);
+    setCorrect(nextCorrect);
+
+    setTimeout(() => {
+      if (round >= 4) {
+        const score = Math.round((nextCorrect / 5) * 100);
+        setSaveStatus("saving");
+        save(score, Math.round((Date.now() - started) / 1000), { level: currentLevel, correctCount: nextCorrect }, false)
+          .then(() => setSaveStatus("saved"))
+          .catch(() => setSaveStatus("error"));
+        setPhase(currentLevel >= 5 ? "gameComplete" : "levelComplete");
+      } else {
+        setRound((v) => v + 1);
+        setSelected("");
+      }
+    }, 320);
+  };
+
+  const relationshipLabel = (value: string) =>
+    ({
+      Sister: t.relationshipSister,
+      Brother: t.relationshipBrother,
+      Daughter: t.relationshipDaughter,
+      Father: t.relationshipFather,
+      Mother: t.relationshipMother,
+      Friend: t.relationshipFriend,
+      Wife: t.relationshipWife,
+      Husband: t.relationshipHusband,
+    }[value] || value);
+
+  const score = Math.round((correct / 5) * 100);
+  const resultMetrics: MetricItem[] = [
+    { label: "Identified", value: `${correct}/5`, color: "success" },
+    { label: "Accuracy", value: `${score}%`, color: "accent" },
+  ];
+
+  return (
+    <Dialog open onOpenChange={(v) => !v && close()}>
+      <DialogContent className="game-dialog advanced-game max-w-lg bg-[#fffdf9] border-2 border-[#ded9d0] rounded-3xl p-5 sm:p-7 shadow-2xl text-[#111827] max-h-[92vh] overflow-y-auto">
+        <GameHeader
+          title={activityText("Family Recognition", language).name}
+          icon="👨‍👩‍👧‍👦"
+          currentLevel={currentLevel}
+          maxLevel={5}
+          questionIndex={round}
+          totalQuestions={5}
+          phase={phase}
+          onSelectLevel={(lvl) => {
+            setCurrentLevel(lvl);
+            initGame(lvl);
+          }}
+          onExit={close}
+          customSubtitle={`Family & Autobiographical Memory · Level ${currentLevel}`}
+        />
+
+        {phase === "ask" ? (
+          <div className="space-y-4 py-2">
+            <div className="p-4 bg-[#f8f6f0] border-2 border-[#ded9d0] rounded-2xl text-center space-y-2">
+              <small className="text-xs text-[#666778] uppercase tracking-wider font-semibold">
+                {t.whoIs} {target.name}?
+              </small>
+              <div className="text-5xl py-2">👤</div>
+              <p className="text-sm font-bold text-[#111827]">{t.chooseRelationship}</p>
+            </div>
+            <div className="grid grid-cols-2 gap-2.5">
+              {options.map((relationship) => (
+                <button
+                  key={relationship}
+                  className={`p-3.5 rounded-2xl border-2 font-bold text-sm transition-all duration-150 ${
+                    selected === relationship
+                      ? "bg-[#5c52e8] border-[#5c52e8] text-white shadow-md"
+                      : "bg-white border-[#ded9d0] hover:border-[#5c52e8] text-[#111827] shadow-2xs hover:scale-101"
+                  }`}
+                  onClick={() => submit(relationship)}
+                >
+                  {relationshipLabel(relationship)}
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : (
+          <GameCompletionModal
+            level={currentLevel}
+            maxLevel={5}
+            score={score}
+            accuracy={score}
+            performanceText={`You correctly identified ${correct} out of 5 family relations.`}
+            condition="dementia"
+            metrics={resultMetrics}
+            saveStatus={saveStatus}
+            onNextLevel={() => {
+              if (currentLevel < 5) {
+                const nextLvl = currentLevel + 1;
+                setCurrentLevel(nextLvl);
+                initGame(nextLvl);
+              }
+            }}
+            onPlayAgain={() => initGame(currentLevel)}
+            onFinish={close}
+          />
+        )}
+      </DialogContent>
+    </Dialog>
+  );
 }
 
 const pictureGameUi: Record<string, { look: string; changed: string; personal: string; fallback: string; loading: string }> = {
@@ -6205,15 +7165,36 @@ const photoMemoriesUi: Record<string, { emptyTitle: string; emptyDesc: string; b
   },
 };
 
-function PhotoMemoryGame({ memories, accessToken, level, close, save, language, t }: { memories: MemoryItem[]; accessToken: string; level: number; close: () => void; save: (s: number, d: number) => Promise<void>; language: string; t: Record<string, string> }) {
+function PhotoMemoryGame({
+  memories,
+  accessToken,
+  level: initialLevel,
+  close,
+  save,
+  language,
+  t,
+}: {
+  memories: MemoryItem[];
+  accessToken: string;
+  level: number;
+  close: () => void;
+  save: (s: number, d: number, raw?: any, shouldClose?: boolean) => Promise<void>;
+  language: string;
+  t: Record<string, string>;
+}) {
   const ui = pictureGameUi[language] || pictureGameUi.en;
   const photos = useMemo(() => memories.filter((item) => item.kind === "photo").slice(0, 8), [memories]);
+  const [currentLevel, setCurrentLevel] = useState(Math.min(5, Math.max(1, initialLevel)));
   const [photoUrls, setPhotoUrls] = useState<Record<number, string>>({});
-  const [cards, setCards] = useState<string[]>([]), [open, setOpen] = useState<number[]>([]), [matched, setMatched] = useState<number[]>([]);
-  const [mistakes, setMistakes] = useState(0), [locked, setLocked] = useState(false), [finishedScore, setFinishedScore] = useState<number | null>(null);
-  const [started, setStarted] = useState(Date.now()), [streak, setStreak] = useState(currentDailyStreak);
+  const [cards, setCards] = useState<string[]>([]);
+  const [open, setOpen] = useState<number[]>([]);
+  const [matched, setMatched] = useState<number[]>([]);
+  const [mistakes, setMistakes] = useState(0);
+  const [locked, setLocked] = useState(false);
+  const [finishedScore, setFinishedScore] = useState<number | null>(null);
+  const [started, setStarted] = useState(Date.now());
+  const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");
 
-  // If no personal photos uploaded, show warm and dignified empty state without fake AI or emoji fallback
   if (photos.length < 2) {
     const emptyUi = photoMemoriesUi[language] || photoMemoriesUi.en;
     return (
@@ -6250,28 +7231,41 @@ function PhotoMemoryGame({ memories, accessToken, level, close, save, language, 
   const pictureSource = useMemo(() => {
     return photos.map((item) => `photo:${item.id}`);
   }, [photos]);
-  const pairCount = Math.min(pictureSource.length, Math.min(6, Math.max(2, Math.min(level + 1, photos.length))));
+  const pairCount = Math.min(pictureSource.length, Math.min(6, Math.max(2, Math.min(currentLevel + 1, photos.length))));
 
   useEffect(() => {
     let active = true;
     const urls: string[] = [];
-    Promise.all(photos.map(async (item) => {
-      const response = await fetch(`/api/media?id=${item.id}`, { headers: { Authorization: `Bearer ${accessToken}` } });
-      if (!response.ok) return null;
-      const url = URL.createObjectURL(await response.blob());
-      urls.push(url);
-      return [item.id, url] as const;
-    })).then((entries) => {
+    Promise.all(
+      photos.map(async (item) => {
+        const response = await fetch(`/api/media?id=${item.id}`, { headers: { Authorization: `Bearer ${accessToken}` } });
+        if (!response.ok) return null;
+        const url = URL.createObjectURL(await response.blob());
+        urls.push(url);
+        return [item.id, url] as const;
+      })
+    ).then((entries) => {
       if (active) setPhotoUrls(Object.fromEntries(entries.filter(Boolean) as Array<readonly [number, string]>));
     }).catch(() => undefined);
     return () => { active = false; urls.forEach((url) => URL.revokeObjectURL(url)); };
   }, [photos, accessToken]);
 
-  useEffect(() => {
-    const chosen = shuffled(pictureSource, Date.now()).slice(0, pairCount);
+  const initBoard = (lvl: number) => {
+    const pCount = Math.min(pictureSource.length, Math.min(6, Math.max(2, Math.min(lvl + 1, photos.length))));
+    const chosen = shuffled(pictureSource, Date.now()).slice(0, pCount);
     setCards(shuffled(chosen.flatMap((item) => [item, item]), Date.now() + 97));
-    setOpen([]); setMatched([]); setMistakes(0); setLocked(false); setFinishedScore(null); setStarted(Date.now());
-  }, [level, pairCount, pictureSource]);
+    setOpen([]);
+    setMatched([]);
+    setMistakes(0);
+    setLocked(false);
+    setFinishedScore(null);
+    setStarted(Date.now());
+    setSaveStatus("idle");
+  };
+
+  useEffect(() => {
+    initBoard(currentLevel);
+  }, [currentLevel, pictureSource]);
 
   const choose = (index: number) => {
     if (locked || open.includes(index) || matched.includes(index)) return;
@@ -6282,8 +7276,12 @@ function PhotoMemoryGame({ memories, accessToken, level, close, save, language, 
       setTimeout(() => {
         setMatched(next); setOpen([]); setLocked(false);
         if (next.length === cards.length) {
-          setFinishedScore(Math.max(0, Math.min(100, 100 - mistakes * 7)));
-          setStreak(recordDailyStreak());
+          const score = Math.max(0, Math.min(100, 100 - mistakes * 7));
+          setFinishedScore(score);
+          setSaveStatus("saving");
+          save(score, Math.round((Date.now() - started) / 1000), { level: currentLevel, mistakes, pairCount }, false)
+            .then(() => setSaveStatus("saved"))
+            .catch(() => setSaveStatus("error"));
         }
       }, 250);
     } else {
@@ -6291,6 +7289,7 @@ function PhotoMemoryGame({ memories, accessToken, level, close, save, language, 
       setTimeout(() => { setOpen([]); setLocked(false); }, 520);
     }
   };
+
   const renderPicture = (token: string) => {
     const id = Number(token.split(":")[1]), memory = photos.find((item) => item.id === id), url = photoUrls[id];
     return url ? (
@@ -6306,44 +7305,259 @@ function PhotoMemoryGame({ memories, accessToken, level, close, save, language, 
       <span className="photo-loading" aria-label={ui.loading}>…</span>
     );
   };
-  return <Dialog open onOpenChange={(value) => !value && close()}><DialogContent className="game-dialog advanced-game"><DialogHeader><DialogTitle>{activityText("Photo Memories", language).name}</DialogTitle><DialogDescription>{t.level} {level}/50 · {pairCount} {t.pairs}</DialogDescription></DialogHeader>{finishedScore === null ? <><p className="personal-game-note">{ui.personal}</p><div className="round-status"><span>{matched.length / 2} {t.matched}</span><Progress value={cards.length ? matched.length / cards.length * 100 : 0}/><span>{mistakes} {t.misses}</span></div><div className="pair-board picture-pair-board">{cards.map((item, index) => { const visible = open.includes(index) || matched.includes(index); return <button key={`${item}-${index}`} className={`${visible ? "revealed" : ""} ${matched.includes(index) ? "matched" : ""}`} onClick={() => choose(index)} aria-label={visible ? (photos.find((photo) => `photo:${photo.id}` === item)?.title || item) : t.hiddenCard}>{visible ? renderPicture(item) : "?"}</button>; })}</div></> : <div className="result detailed-result"><span>🖼️</span><h3>{activityText("Photo Memories", language).name}</h3><div className="result-score"><strong>{finishedScore}</strong><small>{t.outOf100}</small></div><div className="result-breakdown"><div><b>{finishedScore}</b><small>{t.score}</small></div><div><b>{mistakes}</b><small>{t.misses}</small></div><div><b>{streak} 🔥</b><small>{t.dailyStreak}</small></div></div><button className="primary big-action" onClick={() => save(finishedScore, Math.round((Date.now() - started) / 1000))}>{finishedScore >= 70 && level < 50 ? `${t.continueLevel} ${level + 1}` : t.saveFinish}</button></div>}</DialogContent></Dialog>;
+
+  const resultMetrics: MetricItem[] = [
+    { label: "Pairs Matched", value: pairCount, color: "success" },
+    { label: "Mistakes", value: mistakes, color: mistakes === 0 ? "success" : "warning" },
+    { label: "Time", value: `${Math.round((Date.now() - started) / 1000)}s` },
+  ];
+
+  return (
+    <Dialog open onOpenChange={(value) => !value && close()}>
+      <DialogContent className="game-dialog advanced-game max-w-lg bg-[#fffdf9] border-2 border-[#ded9d0] rounded-3xl p-5 sm:p-7 shadow-2xl text-[#111827] max-h-[92vh] overflow-y-auto">
+        <GameHeader
+          title={activityText("Photo Memories", language).name}
+          icon="🖼️"
+          currentLevel={currentLevel}
+          maxLevel={5}
+          questionIndex={matched.length / 2}
+          totalQuestions={pairCount}
+          phase={finishedScore === null ? "active" : currentLevel >= 5 ? "gameComplete" : "levelComplete"}
+          onSelectLevel={(lvl) => setCurrentLevel(lvl)}
+          onExit={close}
+          customSubtitle={`Personal Memories & Visual Association · Level ${currentLevel}`}
+        />
+        {finishedScore === null ? (
+          <>
+            <p className="personal-game-note text-xs text-[#666778] mb-2">{ui.personal}</p>
+            <div className="flex justify-between items-center text-xs font-bold text-[#666778] mb-3">
+              <span>{matched.length / 2} / {pairCount} {t.matched}</span>
+              <span>{mistakes} {t.misses}</span>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+              {cards.map((item, index) => {
+                const visible = open.includes(index) || matched.includes(index);
+                return (
+                  <button
+                    key={`${item}-${index}`}
+                    className={`h-24 rounded-2xl border-2 transition-all duration-200 flex items-center justify-center font-bold overflow-hidden ${
+                      visible
+                        ? matched.includes(index)
+                          ? "bg-[#e5f5f2] border-[#0d6f65] text-[#0d6f65] scale-98"
+                          : "bg-white border-[#5c52e8] text-[#111827] shadow-md"
+                        : "bg-[#f8f6f0] border-[#ded9d0] hover:border-[#b5b1a8] text-[#8e8a80] shadow-2xs hover:scale-102"
+                    }`}
+                    onClick={() => choose(index)}
+                    aria-label={visible ? (photos.find((photo) => `photo:${photo.id}` === item)?.title || item) : t.hiddenCard}
+                  >
+                    {visible ? renderPicture(item) : "?"}
+                  </button>
+                );
+              })}
+            </div>
+          </>
+        ) : (
+          <GameCompletionModal
+            level={currentLevel}
+            maxLevel={5}
+            score={finishedScore}
+            accuracy={Math.max(10, 100 - mistakes * 10)}
+            performanceText={`All ${pairCount} personal photo pairs matched!`}
+            condition="dementia"
+            metrics={resultMetrics}
+            saveStatus={saveStatus}
+            onNextLevel={() => {
+              if (currentLevel < 5) setCurrentLevel((l) => l + 1);
+            }}
+            onPlayAgain={() => initBoard(currentLevel)}
+            onFinish={close}
+          />
+        )}
+      </DialogContent>
+    </Dialog>
+  );
 }
 
-function WhatChangedGame({ level, close, save, language, t }: { level: number; close: () => void; save: (s: number, d: number) => Promise<void>; language: string; t: Record<string, string> }) {
+function WhatChangedGame({
+  level: initialLevel,
+  close,
+  save,
+  language,
+  t,
+}: {
+  level: number;
+  close: () => void;
+  save: (s: number, d: number, raw?: any, shouldClose?: boolean) => Promise<void>;
+  language: string;
+  t: Record<string, string>;
+}) {
   const ui = pictureGameUi[language] || pictureGameUi.en;
-  const [round, setRound] = useState(0), [phase, setPhase] = useState<"look" | "choose" | "result">("look"), [correct, setCorrect] = useState(0);
-  const [selected, setSelected] = useState<number | null>(null), [started] = useState(Date.now()), [streak, setStreak] = useState(currentDailyStreak);
+  const [currentLevel, setCurrentLevel] = useState(Math.min(5, Math.max(1, initialLevel)));
+  const [round, setRound] = useState(0);
+  const [phase, setPhase] = useState<"look" | "choose" | "levelComplete" | "gameComplete">("look");
+  const [correct, setCorrect] = useState(0);
+  const [selected, setSelected] = useState<number | null>(null);
+  const [started, setStarted] = useState(Date.now());
+  const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");
   const seed = useRef(Math.floor(Math.random() * 100000));
-  const count = Math.min(8, 4 + Math.floor(level / 8));
+  const count = Math.min(8, 4 + currentLevel);
+
+  const initGame = (lvl: number) => {
+    seed.current = Math.floor(Math.random() * 100000);
+    setRound(0);
+    setCorrect(0);
+    setSelected(null);
+    setStarted(Date.now());
+    setPhase("look");
+    setSaveStatus("idle");
+  };
+
   const challenge = useMemo(() => {
     const base = shuffled(familiarPictureCards, seed.current + round * 101).slice(0, count);
     const changedIndex = (seed.current + round * 7) % count;
     const replacement = familiarPictureCards.find((item) => !base.includes(item)) || "🌈";
-    const changed = [...base]; changed[changedIndex] = replacement;
+    const changed = [...base];
+    changed[changedIndex] = replacement;
     return { base, changed, changedIndex };
   }, [round, count]);
+
   useEffect(() => {
     if (phase !== "look") return;
-    const timer = setTimeout(() => setPhase("choose"), Math.max(1400, 2700 - level * 35));
+    const timer = setTimeout(() => setPhase("choose"), Math.max(1400, 2700 - currentLevel * 200));
     return () => clearTimeout(timer);
-  }, [phase, round, level]);
+  }, [phase, round, currentLevel]);
+
   const choose = (index: number) => {
     if (phase !== "choose" || selected !== null) return;
     setSelected(index);
-    const nextCorrect = correct + (index === challenge.changedIndex ? 1 : 0);
+    const isCorrect = index === challenge.changedIndex;
+    const nextCorrect = correct + (isCorrect ? 1 : 0);
     setCorrect(nextCorrect);
     setTimeout(() => {
-      if (round === 4) { setStreak(recordDailyStreak()); setPhase("result"); }
-      else { setRound((value) => value + 1); setSelected(null); setPhase("look"); }
+      if (round >= 4) {
+        const score = Math.round((nextCorrect / 5) * 100);
+        setSaveStatus("saving");
+        save(score, Math.round((Date.now() - started) / 1000), { level: currentLevel, correctCount: nextCorrect }, false)
+          .then(() => setSaveStatus("saved"))
+          .catch(() => setSaveStatus("error"));
+        setPhase(currentLevel >= 5 ? "gameComplete" : "levelComplete");
+      } else {
+        setRound((value) => value + 1);
+        setSelected(null);
+        setPhase("look");
+      }
     }, 520);
   };
-  const score = Math.round(correct / 5 * 100);
-  return <Dialog open onOpenChange={(value) => !value && close()}><DialogContent className="game-dialog advanced-game"><DialogHeader><DialogTitle>{activityText("What Changed?", language).name}</DialogTitle><DialogDescription>{t.level} {level}/50 · {t.round} {Math.min(round + 1, 5)}/5</DialogDescription></DialogHeader>{phase !== "result" ? <><div className="round-status"><span>{correct} {t.correct}</span><Progress value={(round + (phase === "choose" ? .5 : 0)) / 5 * 100}/><span>{t.round} {round + 1}/5</span></div><div className="picture-prompt" aria-live="polite">{phase === "look" ? ui.look : ui.changed}</div><div className={`picture-change-grid ${phase}`}>{(phase === "look" ? challenge.base : challenge.changed).map((item, index) => <button key={`${item}-${index}`} disabled={phase === "look"} onClick={() => choose(index)} className={selected === index ? (index === challenge.changedIndex ? "correct" : "incorrect") : ""} aria-label={`${ui.changed}: ${index + 1}`}><span aria-hidden="true">{item}</span></button>)}</div></> : <div className="result detailed-result"><span>👀</span><h3>{activityText("What Changed?", language).name}</h3><div className="result-score"><strong>{score}</strong><small>{t.outOf100}</small></div><div className="result-breakdown"><div><b>{correct}/5</b><small>{t.correctAnswers}</small></div><div><b>{score >= 70 && level < 50 ? level + 1 : level}</b><small>{t.nextLevel}</small></div><div><b>{streak} 🔥</b><small>{t.dailyStreak}</small></div></div><button className="primary big-action" onClick={() => save(score, Math.round((Date.now() - started) / 1000))}>{score >= 70 && level < 50 ? `${t.continueLevel} ${level + 1}` : t.saveFinish}</button></div>}</DialogContent></Dialog>;
+
+  const score = Math.round((correct / 5) * 100);
+  const resultMetrics: MetricItem[] = [
+    { label: "Correct Changes", value: `${correct}/5`, color: "success" },
+    { label: "Visual Discrimination", value: `${score}%`, color: "accent" },
+  ];
+
+  return (
+    <Dialog open onOpenChange={(value) => !value && close()}>
+      <DialogContent className="game-dialog advanced-game max-w-lg bg-[#fffdf9] border-2 border-[#ded9d0] rounded-3xl p-5 sm:p-7 shadow-2xl text-[#111827] max-h-[92vh] overflow-y-auto">
+        <GameHeader
+          title={activityText("What Changed?", language).name}
+          icon="👀"
+          currentLevel={currentLevel}
+          maxLevel={5}
+          questionIndex={round}
+          totalQuestions={5}
+          phase={phase}
+          onSelectLevel={(lvl) => {
+            setCurrentLevel(lvl);
+            initGame(lvl);
+          }}
+          onExit={close}
+          customSubtitle={`Visual Short-Term Memory & Change Detection · Level ${currentLevel}`}
+        />
+
+        {phase !== "levelComplete" && phase !== "gameComplete" ? (
+          <div className="space-y-4 py-2">
+            <div className="p-3 bg-[#f8f6f0] border-2 border-[#ded9d0] rounded-2xl text-center">
+              <span className="text-xs font-bold text-[#5c52e8]">
+                {phase === "look" ? ui.look : ui.changed}
+              </span>
+            </div>
+            <div className={`grid grid-cols-3 sm:grid-cols-4 gap-2.5 ${phase}`}>
+              {(phase === "look" ? challenge.base : challenge.changed).map((item, index) => (
+                <button
+                  key={`${item}-${index}`}
+                  disabled={phase === "look"}
+                  onClick={() => choose(index)}
+                  className={`h-16 sm:h-20 text-3xl rounded-2xl border-2 transition-all duration-150 flex items-center justify-center ${
+                    selected === index
+                      ? index === challenge.changedIndex
+                        ? "bg-[#e5f5f2] border-[#0d6f65] text-[#0d6f65] scale-98"
+                        : "bg-[#fdf0ed] border-[#cb4a33] text-[#cb4a33] scale-98"
+                      : "bg-white border-[#ded9d0] hover:border-[#5c52e8] text-[#111827] shadow-2xs hover:scale-102"
+                  }`}
+                  aria-label={`${ui.changed}: ${index + 1}`}
+                >
+                  <span aria-hidden="true">{item}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : (
+          <GameCompletionModal
+            level={currentLevel}
+            maxLevel={5}
+            score={score}
+            accuracy={score}
+            performanceText={`You spotted ${correct} of 5 subtle changes!`}
+            condition="dementia"
+            metrics={resultMetrics}
+            saveStatus={saveStatus}
+            onNextLevel={() => {
+              if (currentLevel < 5) {
+                const nextLvl = currentLevel + 1;
+                setCurrentLevel(nextLvl);
+                initGame(nextLvl);
+              }
+            }}
+            onPlayAgain={() => initGame(currentLevel)}
+            onFinish={close}
+          />
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function isAmnesiaActivityName(name: string) {
+  const amnesiaIds = [
+    "memory_recall", "delayed_recall", "face_recognition", "picture_memory",
+    "sequence_memory", "word_recall", "object_recognition", "location_memory",
+    "story_memory", "personal_memory"
+  ];
+  const amnesiaNames = [
+    "Memory Recall", "Delayed Recall", "Face Recognition", "Picture Memory",
+    "Sequence Memory", "Word Recall", "Object Recognition", "Location Memory",
+    "Story Memory", "Personal Memory"
+  ];
+  return amnesiaIds.includes(name) || amnesiaNames.includes(name);
+}
+
+function isAdhdActivityName(name: string) {
+  const adhdIds = [
+    "go_no_go", "continuous_focus", "target_hunt", "distractor_challenge",
+    "sequence_recall", "rule_switch", "task_planner", "rapid_match",
+    "stroop_challenge", "impulse_control"
+  ];
+  const adhdNames = [
+    "Go No-Go", "Continuous Focus", "Target Hunt", "Distractor Challenge",
+    "Sequence Recall", "Rule Switch", "Task Planner", "Rapid Match",
+    "Stroop Challenge", "Impulse Control"
+  ];
+  return adhdIds.includes(name) || adhdNames.includes(name);
 }
 
 function GameDialog({
   name,
-  level,
+  level: initialLevel,
   close,
   save,
   family,
@@ -6351,43 +7565,55 @@ function GameDialog({
   accessToken,
   language,
   t,
+  condition = "dementia",
 }: {
   name: string | null;
   level: number;
   close: () => void;
-  save: (s: number, d: number, rawMetrics?: any) => Promise<void>;
+  save: (s: number, d: number, rawMetrics?: any, shouldClose?: boolean) => Promise<void>;
   family: FamilyMember[];
   memories: MemoryItem[];
   accessToken: string;
   language: string;
   t: Record<string, string>;
+  condition?: ConditionType;
 }) {
-  const [phase, setPhase] = useState<"show" | "ask" | "result">("show"),
-    [round, setRound] = useState(0),
-    [answer, setAnswer] = useState(""),
-    [correct, setCorrect] = useState(0),
-    [responseTotal, setResponseTotal] = useState(0),
-    [score, setScore] = useState(0),
-    [started, setStarted] = useState(0),
-    [questionStarted, setQuestionStarted] = useState(0),
-    [sessionSeed, setSessionSeed] = useState(Math.random()),
-    [streak, setStreak] = useState(currentDailyStreak);
+  const [currentLevel, setCurrentLevel] = useState(Math.min(50, Math.max(1, initialLevel)));
+  const [phase, setPhase] = useState<"show" | "ask" | "levelComplete" | "gameComplete">("show");
+  const [round, setRound] = useState(0);
+  const [answer, setAnswer] = useState("");
+  const [correct, setCorrect] = useState(0);
+  const [responseTotal, setResponseTotal] = useState(0);
+  const [score, setScore] = useState(0);
+  const [started, setStarted] = useState(0);
+  const [questionStarted, setQuestionStarted] = useState(0);
+  const [sessionSeed, setSessionSeed] = useState(Math.random());
+  const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");
+
   const challenge = useMemo(
-    () => (name ? buildRound(name, level, round, sessionSeed, language) : null),
-    [name, level, round, sessionSeed, language],
+    () => (name ? buildRound(name, currentLevel, round, sessionSeed, language) : null),
+    [name, currentLevel, round, sessionSeed, language],
   );
+
+  const initRound = (lvl: number) => {
+    setPhase("show");
+    setRound(0);
+    setAnswer("");
+    setCorrect(0);
+    setResponseTotal(0);
+    setScore(0);
+    setStarted(Date.now());
+    setSessionSeed(Math.random());
+    setSaveStatus("idle");
+  };
+
   useEffect(() => {
     if (name) {
-      setPhase("show");
-      setRound(0);
-      setAnswer("");
-      setCorrect(0);
-      setResponseTotal(0);
-      setScore(0);
-      setStarted(Date.now());
-      setSessionSeed(Math.random());
+      setCurrentLevel(Math.min(5, Math.max(1, initialLevel)));
+      initRound(Math.min(5, Math.max(1, initialLevel)));
     }
-  }, [name, level]);
+  }, [name, initialLevel]);
+
   useEffect(() => {
     if (!name || phase !== "show") return;
     const timer = setTimeout(
@@ -6395,84 +7621,131 @@ function GameDialog({
         setPhase("ask");
         setQuestionStarted(Date.now());
       },
-      Math.max(1100, 2600 - level * 30),
+      Math.max(1100, 2600 - currentLevel * 30),
     );
     return () => clearTimeout(timer);
-  }, [name, level, round, phase]);
+  }, [name, currentLevel, round, phase]);
+
   if (!name) return null;
-  if (name === "Color Recall") return <ColorRecallGame level={level} close={close} save={save} language={language} t={t}/>;
-  if (name === "Copy The Drawing") return <DrawingGame level={level} close={close} save={save} language={language} t={t}/>;
-  if (name === "Name The Picture") return <NameThePictureGame level={level} close={close} save={save} language={language} t={t}/>;
-  if (name === "Category Challenge") return <CategoryChallengeGame level={level} close={close} save={save} language={language} t={t}/>;
-  if (name === "Story Recall") return <StoryRecallGame level={level} close={close} save={save} language={language} t={t}/>;
-  if (name === "Describe The Scene") return <DescribeTheSceneGame level={level} close={close} save={save} language={language} t={t}/>;
-  if (name === "Find The Way") return <FindTheWayGame level={level} close={close} save={save} language={language} t={t}/>;
-  if (name === "Music Memory") return <MusicMemoryGame level={level} close={close} save={save} language={language} t={t}/>;
-  if (name === "Face & Name") return <FaceNameGame level={level} close={close} save={save} language={language} t={t}/>;
-  if (name === "Spot The Difference") return <SpotDifferenceGame level={level} close={close} save={save} language={language} t={t}/>;
-  if (name === "Routine Sequencing") return <RoutineSequencingGame level={level} close={close} save={save} language={language} t={t}/>;
-  if (name === "Emotion Reading") return <EmotionRecognitionGame level={level} close={close} save={save} language={language} t={t}/>;
+
+  if (condition === "amnesia" || isAmnesiaActivityName(name)) {
+    return (
+      <AmnesiaMemoryGame
+        gameName={name}
+        level={currentLevel}
+        close={close}
+        save={save}
+        family={family}
+        memories={memories}
+        language={language}
+        t={t}
+      />
+    );
+  }
+
+  if (condition === "adhd" || isAdhdActivityName(name)) {
+    return (
+      <AdhdCognitiveGame
+        gameName={name}
+        level={currentLevel}
+        close={close}
+        save={save}
+        language={language}
+        t={t}
+      />
+    );
+  }
+  if (name === "Color Recall") return <ColorRecallGame level={currentLevel} close={close} save={save} language={language} t={t}/>;
+  if (name === "Copy The Drawing") return <DrawingGame level={currentLevel} close={close} save={save} language={language} t={t}/>;
+  if (name === "Name The Picture") return <NameThePictureGame level={currentLevel} close={close} save={save} language={language} t={t}/>;
+  if (name === "Category Challenge") return <CategoryChallengeGame level={currentLevel} close={close} save={save} language={language} t={t}/>;
+  if (name === "Story Recall") return <StoryRecallGame level={currentLevel} close={close} save={save} language={language} t={t}/>;
+  if (name === "Describe The Scene") return <DescribeTheSceneGame level={currentLevel} close={close} save={save} language={language} t={t}/>;
+  if (name === "Find The Way") return <FindTheWayGame level={currentLevel} close={close} save={save} language={language} t={t}/>;
+  if (name === "Music Memory") return <MusicMemoryGame level={currentLevel} close={close} save={save} language={language} t={t}/>;
+  if (name === "Face & Name") return <FaceNameGame level={currentLevel} close={close} save={save} language={language} t={t}/>;
+  if (name === "Spot The Difference") return <SpotDifferenceGame level={currentLevel} close={close} save={save} language={language} t={t}/>;
+  if (name === "Routine Sequencing") return <RoutineSequencingGame level={currentLevel} close={close} save={save} language={language} t={t}/>;
+  if (name === "Emotion Reading") return <EmotionRecognitionGame level={currentLevel} close={close} save={save} language={language} t={t}/>;
   if (!challenge) return null;
-  if (name === "Mahjong Memories") return <PairMatchGame name={name} level={level} close={close} save={save} language={language} t={t}/>;
-  if (name === "Reaction Time") return <ReactionGame level={level} close={close} save={save} language={language} t={t}/>;
-  if (name === "Family Recognition") return <FamilyRecognitionGame family={family} level={level} close={close} save={save} language={language} t={t}/>;
-  if (name === "Photo Memories") return <PhotoMemoryGame memories={memories} accessToken={accessToken} level={level} close={close} save={save} language={language} t={t}/>;
-  if (name === "What Changed?") return <WhatChangedGame level={level} close={close} save={save} language={language} t={t}/>;
+  if (name === "Mahjong Memories") return <PairMatchGame name={name} level={currentLevel} close={close} save={save} language={language} t={t}/>;
+  if (name === "Reaction Time") return <ReactionGame level={currentLevel} close={close} save={save} language={language} t={t}/>;
+  if (name === "Family Recognition") return <FamilyRecognitionGame family={family} level={currentLevel} close={close} save={save} language={language} t={t}/>;
+  if (name === "Photo Memories") return <PhotoMemoryGame memories={memories} accessToken={accessToken} level={currentLevel} close={close} save={save} language={language} t={t}/>;
+  if (name === "What Changed?") return <WhatChangedGame level={currentLevel} close={close} save={save} language={language} t={t}/>;
+
   const submit = () => {
     if (!answer) return;
-    const nextCorrect = correct + (answer === challenge.target ? 1 : 0),
-      nextResponse = responseTotal + (Date.now() - questionStarted);
+    const nextCorrect = correct + (answer === challenge.target ? 1 : 0);
+    const nextResponse = responseTotal + (Date.now() - questionStarted);
     setCorrect(nextCorrect);
     setResponseTotal(nextResponse);
     if (round === 4) {
-      const accuracy = nextCorrect / 5,
-        speedTarget = Math.max(2500, 6500 - level * 300),
-        speed = Math.max(0, Math.min(1, 1 - nextResponse / 5 / speedTarget));
-      setScore(Math.round(accuracy * 85 + speed * 15));
-      setStreak(recordDailyStreak());
-      setPhase("result");
+      const accuracy = nextCorrect / 5;
+      const speedTarget = Math.max(2500, 6500 - currentLevel * 300);
+      const speed = Math.max(0, Math.min(1, 1 - nextResponse / 5 / speedTarget));
+      const calcScore = Math.round(accuracy * 85 + speed * 15);
+      setScore(calcScore);
+      setSaveStatus("saving");
+      save(calcScore, Math.round((Date.now() - started) / 1000), { level: currentLevel, correctCount: nextCorrect }, false)
+        .then(() => setSaveStatus("saved"))
+        .catch(() => setSaveStatus("error"));
+      setPhase(currentLevel >= 5 ? "gameComplete" : "levelComplete");
     } else {
       setRound((r) => r + 1);
       setAnswer("");
       setPhase("show");
     }
   };
+
+  const resultMetrics: MetricItem[] = [
+    { label: "Correct", value: `${correct}/5`, color: "success" },
+    { label: "Avg Speed", value: `${Math.round(responseTotal / 500) / 10}s` },
+  ];
+
   return (
     <Dialog open={!!name} onOpenChange={(v) => !v && close()}>
-      <DialogContent className="game-dialog advanced-game">
-        <DialogHeader>
-          <DialogTitle>{activityText(name, language).name}</DialogTitle>
-          <DialogDescription>
-            {phase === "result"
-              ? t.sessionComplete
-              : `${t.level} ${level} / 50 · ${t.round} ${round + 1} / 5`}
-          </DialogDescription>
-        </DialogHeader>
-        {phase !== "result" && (
-          <>
-            <div className="round-status">
-              <span>{correct} {t.correct}</span>
-              <Progress
-                value={((round + (phase === "ask" ? 0.5 : 0)) / 5) * 100}
-                aria-label="Game progress"
-              />
-              <span>{t.round} {round + 1}/5</span>
-            </div>
+      <DialogContent className="game-dialog advanced-game max-w-lg bg-[#fffdf9] border-2 border-[#ded9d0] rounded-3xl p-5 sm:p-7 shadow-2xl text-[#111827] max-h-[92vh] overflow-y-auto">
+        <GameHeader
+          title={activityText(name, language).name}
+          currentLevel={currentLevel}
+          maxLevel={5}
+          questionIndex={round}
+          totalQuestions={5}
+          phase={phase}
+          onSelectLevel={(lvl) => {
+            setCurrentLevel(lvl);
+            initRound(lvl);
+          }}
+          onExit={close}
+          customSubtitle={`Cognitive Training · Level ${currentLevel}`}
+        />
+
+        {phase !== "levelComplete" && phase !== "gameComplete" ? (
+          <div className="space-y-4 py-2">
             {phase === "show" ? (
-              <div className="memory-stage">
-                <small>{name === "Word Scramble" ? t.unscramble : (challenge.target.includes("  ") ? t.rememberOrder : t.rememberItem)}</small>
-                <div className="memory-item" aria-live="polite">
+              <div className="memory-stage p-6 bg-[#f8f6f0] border-2 border-[#ded9d0] rounded-2xl text-center space-y-3">
+                <small className="text-xs text-[#666778] uppercase tracking-wider font-semibold">
+                  {name === "Word Scramble" ? t.unscramble : (challenge.target.includes("  ") ? t.rememberOrder : t.rememberItem)}
+                </small>
+                <div className="text-3xl font-bold text-[#111827] py-2" aria-live="polite">
                   {name === "Word Scramble" ? challenge.instruction.replace("Unscramble: ", "") : displayGameValue(challenge.target, language)}
                 </div>
-                <p>{name === "Word Scramble" ? t.chooseWord : t.rememberCarefully}</p>
+                <p className="text-xs text-[#666778]">{name === "Word Scramble" ? t.chooseWord : t.rememberCarefully}</p>
               </div>
             ) : (
-              <div className="question-stage">
-                <h3>{name === "Word Scramble" ? t.whichWord : t.exactQuestion}</h3>
-                <div className="answer-grid game-options">
+              <div className="question-stage space-y-4">
+                <h3 className="text-sm font-bold text-center text-[#111827]">
+                  {name === "Word Scramble" ? t.whichWord : t.exactQuestion}
+                </h3>
+                <div className="grid grid-cols-2 gap-2.5">
                   {challenge.options.map((o) => (
                     <button
-                      className={answer === o ? "selected" : ""}
+                      className={`p-3.5 rounded-2xl border-2 font-bold text-sm transition-all duration-150 ${
+                        answer === o
+                          ? "bg-[#5c52e8] border-[#5c52e8] text-white shadow-md"
+                          : "bg-white border-[#ded9d0] hover:border-[#5c52e8] text-[#111827] shadow-2xs hover:scale-101"
+                      }`}
                       key={o}
                       onClick={() => setAnswer(o)}
                     >
@@ -6481,60 +7754,35 @@ function GameDialog({
                   ))}
                 </div>
                 <button
-                  className="primary big-action"
+                  className="w-full py-3.5 rounded-2xl bg-[#5c52e8] hover:bg-[#483fd4] disabled:opacity-40 text-white font-bold text-sm shadow-md transition active:scale-98"
                   disabled={!answer}
                   onClick={submit}
                 >
-                  {round === 4 ? t.seeScore : t.nextRound}
+                  {round === 4 ? t.seeScore : t.nextRound} &rarr;
                 </button>
               </div>
             )}
-          </>
-        )}
-        {phase === "result" && (
-          <div className="result detailed-result">
-            <span>{score >= 75 ? "✨" : score >= 50 ? "🌱" : "💚"}</span>
-            <h3>{activityText(name, language).name}</h3>
-            <div className="result-score">
-              <strong>{score}</strong>
-              <small>{t.outOf100}</small>
-            </div>
-            <div className="result-breakdown">
-              <div>
-                <b>{correct}/5</b>
-                <small>{t.correctAnswers}</small>
-              </div>
-              <div>
-                <b>{Math.round(responseTotal / 5000) / 10}s</b>
-                <small>{t.averageResponse}</small>
-              </div>
-              <div>
-                <b>{level}/50</b>
-                <small>{t.difficultyLevel}</small>
-              </div>
-              <div>
-                <b>{score >= 70 && level < 50 ? level + 1 : level}</b>
-                <small>{t.nextLevel}</small>
-              </div>
-              <div>
-                <b>{streak} 🔥</b>
-                <small>{t.dailyStreak}</small>
-              </div>
-            </div>
-            <p>
-              {score >= 70 && level < 50 ? `${t.level} ${level + 1} ${t.unlockedPair}` : score >= 70 ? t.highestLevel : t.gentlePractice}
-            </p>
-            <button
-              className="primary big-action"
-              onClick={() =>
-                save(score, Math.round((Date.now() - started) / 1000))
-              }
-            >
-              {score >= 70 && level < 50
-                ? `${t.continueLevel} ${level + 1}`
-                : t.saveFinish}
-            </button>
           </div>
+        ) : (
+          <GameCompletionModal
+            level={currentLevel}
+            maxLevel={5}
+            score={score}
+            accuracy={Math.round((correct / 5) * 100)}
+            performanceText={`Level ${currentLevel} completed! Accuracy: ${Math.round((correct / 5) * 100)}%`}
+            condition="dementia"
+            metrics={resultMetrics}
+            saveStatus={saveStatus}
+            onNextLevel={() => {
+              if (currentLevel < 5) {
+                const nextLvl = currentLevel + 1;
+                setCurrentLevel(nextLvl);
+                initRound(nextLvl);
+              }
+            }}
+            onPlayAgain={() => initRound(currentLevel)}
+            onFinish={close}
+          />
         )}
       </DialogContent>
     </Dialog>

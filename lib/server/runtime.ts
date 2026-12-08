@@ -111,7 +111,9 @@ export function withRuntime(handler: (request:Request)=>Promise<Response>) {
         });
       });
       // Storage checks use the user's JWT and Storage RLS, never a service-role key.
-      await drainCleanup(user.id,client,deletions);
+      if (deletions.length > 0) {
+        await drainCleanup(user.id, client, deletions);
+      }
       response.headers.set("Cache-Control","private, no-store");
       return response;
     } catch(error) {
