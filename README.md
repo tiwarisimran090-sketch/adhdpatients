@@ -1,10 +1,13 @@
-# Neurovia
+# ADHD, Amnesia & Dementia Cognitive Care Platform
 
-Neurovia is a cognitive-care companion for patients, caregivers, and doctors, with reminders, family memories, private photos and recordings, adaptive games, progress, appointments, care notifications, and consent-based safety zones.
+A multi-condition cognitive-care companion designed for **ADHD**, **Amnesia**, and **Dementia** support—connecting patients, caregivers, doctors, and specialists with condition-specific dashboards, 50-level adaptive cognitive games, reminders, family memories, private photos and recordings, appointments, care notifications, and consent-based safety zones.
 
-The application now runs on **Next.js App Router**, with **Supabase Auth, Postgres, and private Storage**. The React UI, game scoring, ML pipeline, and voice command system are retained. The Python files in `backend/` are an optional voice service, not the application backend.
+### Supported Conditions & Pathways
+- **ADHD** (`/adhd/login`): Roles for **Patient**, **Caregiver**, and **Specialist** — 10 executive-function and attention-focused games (50 levels each), reaction-time & inhibition telemetry, and adaptive difficulty scaling.
+- **Amnesia** (`/amnesia/login`): Roles for **Patient**, **Caregiver**, and **Doctor** — 10 memory-reconstruction and recall games (50 levels each), family-memory cues, and longitudinal recall tracking.
+- **Dementia** (`/dementia/login`): Roles for **Patient**, **Caregiver**, and **Doctor** — cognitive stimulation activities, daily routine monitoring, caregiver support, and CDR-aligned risk trajectory analysis.
 
-This is a **new database**, not a restoration of the old ChatGPT Sites deployment. The owner confirmed Supabase project `dbolokuwewndtycrkmkt`; it had no application tables or storage buckets before migration. No old D1 records, R2 objects, or personal seed rows were imported. The existing `LICENSE` is unchanged.
+The application runs on **Next.js App Router**, with **Supabase Auth, Postgres, and private Storage** (plus resilient local/offline session fallback). The React UI, game scoring, ML pipeline, and voice command system are retained. The Python files in `backend/` are an optional voice service, not the application backend.
 
 ## Local development
 
